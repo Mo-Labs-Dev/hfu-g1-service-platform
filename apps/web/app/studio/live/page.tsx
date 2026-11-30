@@ -20,7 +20,7 @@ type Activity = { events: Ev[]; now: Now; recording: boolean; recording_points: 
 type PathItem = { id: string; started: string; route: string; kind: string; result: string; duration_s: number; length_m: number; blocked: number; points: number };
 type Traj = { started: string; route: string; result: string; duration_s: number; length_m: number; samples: [number, number, number, number, string][]; blocked: [number, number][] };
 
-const KIND_ICON: Record<string, string> = { talk: "💬", walk: "🚶", arm: "👉", show: "🎬" };
+const KIND_ICON: Record<string, string> = { talk: "💬", walk: "🚶", arm: "👉", show: "🎬", brain: "🧠", system: "🔧" };
 const IDLE_ARM = new Set(["idle", "done", "failed", "refused", "stopped", null as unknown as string]);
 const IDLE_WALK = new Set(["idle", "done", "aborted", "cancelled", "failed", "error"]);
 

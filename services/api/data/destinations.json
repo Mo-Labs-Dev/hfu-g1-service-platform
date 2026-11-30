@@ -1,35 +1,46 @@
 [
  {
-  "name": "test_2",
-  "x": -0.217,
-  "y": -10.631,
-  "yaw": 1.6447,
-  "title_en": "test 2",
-  "title_de": "test 2",
+  "name": "kitchen",
+  "x": 2.121,
+  "y": 6.24,
+  "yaw": null,
+  "title_en": "kitchen",
+  "title_de": "kitchen",
   "arrival_en": "",
   "arrival_de": "",
-  "created": "2026-11-20 15:35:54"
+  "created": "2026-11-25 13:22:57"
  },
  {
-  "name": "test1",
-  "x": 0.12,
-  "y": -7.379,
-  "yaw": 1.3615,
-  "title_en": "Test1",
-  "title_de": "Test1",
+  "name": "test",
+  "x": 0.496,
+  "y": -3.435,
+  "yaw": null,
+  "title_en": "test",
+  "title_de": "test",
   "arrival_en": "",
   "arrival_de": "",
-  "created": "2026-11-20 15:35:20"
+  "created": "2026-11-25 13:33:19"
  },
  {
-  "name": "test3",
-  "x": -0.003,
-  "y": -9.024,
-  "yaw": 1.6113,
-  "title_en": "test3",
-  "title_de": "test3",
+  "name": "test12",
+  "x": 2.103,
+  "y": 4.85,
+  "yaw": null,
+  "title_en": "test12",
+  "title_de": "test12",
   "arrival_en": "",
   "arrival_de": "",
-  "created": "2026-11-20 15:36:36"
+  "created": "2026-11-30 15:06:52"
+ },
+ {
+  "name": "test123",
+  "x": 1.961,
+  "y": 3.707,
+  "yaw": null,
+  "title_en": "test123",
+  "title_de": "test123",
+  "arrival_en": "",
+  "arrival_de": "",
+  "created": "2026-11-30 14:57:14"
  }
 ]

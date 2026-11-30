@@ -83,6 +83,13 @@ class TaskRunner:
 
     # ---------------------------------------------------------------- entry
     def handle(self, text: str, lang: str = "en") -> dict:
+        try:                                    # "stop", "go home", "battery?" ... (G1 brain, Studio -> Autonomy)
+            from app.services import brain_service
+            reply = brain_service.command(text, lang)
+            if reply:
+                return {"handled": True, "reply": reply, "brain": True}
+        except Exception as exc:
+            print(f"[task] brain command failed: {exc}")
         task = parse(text)
         de = lang == "de"
         if task is None:

@@ -59,7 +59,7 @@ class FakeHw:
     def __init__(self, fail=None, safe=True):
         self.calls, self.fail, self.safe, self.stopped = [], fail, safe, 0
 
-    def preflight(self):
+    def preflight(self, kind=None):
         return (True, "") if self.safe else (False, "E-stop")
 
     def say(self, text, lang):

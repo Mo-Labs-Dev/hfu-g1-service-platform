@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "auto_restart": true,
+  "go_home_on_critical_battery": true,
+  "return_home_after_min": 2,
+  "stop_on_position_lost": true,
+  "voice_commands": true,
+  "home_radius_m": 0.6,
+  "walk_engine": "nav2"
+}

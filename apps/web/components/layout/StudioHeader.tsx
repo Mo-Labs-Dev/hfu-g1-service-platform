@@ -13,6 +13,10 @@ const navigation = [
     href: "/studio/mission",
   },
   {
+    label: "Autonomy",
+    href: "/studio/autonomy",
+  },
+  {
     label: "Lab Map",
     href: "/studio/lab-map",
   },

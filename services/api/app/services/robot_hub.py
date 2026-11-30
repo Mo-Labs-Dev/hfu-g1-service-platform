@@ -31,6 +31,7 @@ CAMERA = _url("G1_CAMERA_URL", 8770)
 TELEMETRY = _url("G1_TELEMETRY_URL", 8004)
 LOCALIZER = _url("G1_LOCALIZER_URL", 8006)
 PICK = _url("G1_PICK_URL", 8005)
+NAV2 = _url("G1_NAV2_URL", 8009)
 OLLAMA = _url("G1_OLLAMA_URL", 11434)
 
 
@@ -210,11 +211,32 @@ def guide_start(route: str, lang: str) -> tuple[int, object]:
     return post_json(f"{GUIDE}/api/guide/start", {"route": route, "lang": lang}, timeout=5)
 
 
+def walk_engine() -> str:
+    """Which walking engine "go to a point" uses: "classic" (own A* guide) or "nav2" (Studio -> Autonomy)."""
+    try:
+        from app.services import brain_service
+        return brain_service.load_settings().get("walk_engine", "classic")
+    except Exception:
+        return "classic"
+
+
+def nav2_status():
+    return get_json(f"{NAV2}/api/nav2/status", timeout=1.0)
+
+
 def guide_cancel() -> tuple[int, object]:
+    """Stops BOTH engines - a stop must never miss the one that is walking."""
+    try:
+        post_json(f"{NAV2}/api/nav2/cancel", {}, timeout=2)
+    except Exception:
+        pass
     return post_json(f"{GUIDE}/api/guide/cancel", {}, timeout=3)
 
 
 def guide_goto(body: dict) -> tuple[int, object]:
+    """Walk to a point (map frame). Goes to Nav2 when that engine is selected."""
+    if walk_engine() == "nav2" and "x" in body and "y" in body:
+        return post_json(f"{NAV2}/api/nav2/goto", body, timeout=8)
     return post_json(f"{GUIDE}/api/guide/goto", body, timeout=8)
 
 
@@ -301,5 +323,20 @@ def telemetry_speed(since: float):
     return get_json(f"{TELEMETRY}/api/telemetry/speed?since={since:.3f}", timeout=2)
 
 
+_NAV2_ACTIVE = ("planning", "walking", "recovering")
+
+
 def guide_status():
-    return get_json(f"{GUIDE}/api/guide/status", timeout=1.0)
+    """Status of whichever engine is walking (same shape for both: state, route, progress, ...).
+    Nav2 is shown when it walks, or when it is the selected engine and the classic guide is idle."""
+    g = get_json(f"{GUIDE}/api/guide/status", timeout=1.0)
+    try:
+        n = nav2_status()
+    except Exception:
+        n = None
+    if not n:
+        return g
+    g_idle = (g or {}).get("state") in (None, "idle", "done", "aborted", "cancelled")
+    if n.get("state") in _NAV2_ACTIVE or (g_idle and walk_engine() == "nav2" and n.get("state") != "idle"):
+        return n
+    return g

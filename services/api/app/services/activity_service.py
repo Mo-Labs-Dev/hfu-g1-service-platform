@@ -22,7 +22,7 @@ from collections import deque
 _DATA = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data"))
 TRAJ_DIR = os.path.expanduser(os.getenv("G1_TRAJ_DIR", os.path.join(_DATA, "trajectories")))
 
-ACTIVE = ("starting", "planning", "walking", "guiding", "blocked", "returning", "turning", "aligning",
+ACTIVE = ("starting", "planning", "recovering", "walking", "guiding", "blocked", "returning", "turning", "aligning",
           "replanning", "waiting", "speaking", "arrived")
 DONE = ("done", "aborted", "cancelled", "failed", "error", "idle")
 MIN_STEP_M = 0.05

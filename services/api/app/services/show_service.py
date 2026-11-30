@@ -269,7 +269,7 @@ class ShowRunner:
     def _do(self, s: dict, lang: str) -> str:
         t = s["type"]
         if t in MOTION:
-            ok, why = self.hw.preflight()
+            ok, why = self.hw.preflight(t)
             if not ok:
                 return f"not safe to move: {why}"
         if t == "say":
@@ -366,7 +366,7 @@ def load_runs(path: str | None = None) -> list[dict]:
 
 # ---------------------------------------------------------------- the real robot
 class RobotHw:
-    ACTIVE_GUIDE = ("starting", "planning", "walking", "guiding", "blocked", "returning", "turning",
+    ACTIVE_GUIDE = ("starting", "planning", "recovering", "walking", "guiding", "blocked", "returning", "turning",
                     "aligning", "replanning", "waiting", "speaking", "arrived")
     END_GUIDE_OK = ("done",)
     END_GUIDE_BAD = ("aborted", "cancelled", "failed", "error")
@@ -374,8 +374,11 @@ class RobotHw:
     def __init__(self, loop=None):
         self.loop = loop
 
-    def preflight(self):
-        from app.services import attract_service
+    def preflight(self, kind: str = "any"):
+        from app.services import attract_service, brain_service
+        b = brain_service.get()
+        if b is not None:                      # one motion gate for everything (Studio -> Autonomy)
+            return b.may_move("walk" if kind == "walk" else "any", by_show=True)
         return attract_service._idle()
 
     def _after_speech(self, text: str, ends_ms) -> float:

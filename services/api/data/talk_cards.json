@@ -1,6 +1,6 @@
 {
- "version": 2,
- "updated": "2026-11-23T15:32:30",
+ "version": 5,
+ "updated": "2026-11-25T12:08:13",
  "cards": [
   {
    "id": "who",
@@ -13,40 +13,10 @@
    "builtin": true
   },
   {
-   "id": "what_can",
-   "category": "About G1",
-   "en": "What can you do?",
-   "de": "Was kannst du?",
-   "answer_en": "",
-   "answer_de": "",
-   "enabled": false,
-   "builtin": true
-  },
-  {
-   "id": "how_heavy",
-   "category": "About G1",
-   "en": "How heavy are you?",
-   "de": "Wie schwer bist du?",
-   "answer_en": "",
-   "answer_de": "",
-   "enabled": false,
-   "builtin": true
-  },
-  {
    "id": "battery",
    "category": "About G1",
    "en": "How long does your battery last?",
    "de": "Wie lange hält dein Akku?",
-   "answer_en": "",
-   "answer_de": "",
-   "enabled": false,
-   "builtin": true
-  },
-  {
-   "id": "sensors",
-   "category": "About G1",
-   "en": "How do you see the world?",
-   "de": "Wie siehst du die Welt?",
    "answer_en": "",
    "answer_de": "",
    "enabled": false,
@@ -83,16 +53,6 @@
    "builtin": true
   },
   {
-   "id": "languages",
-   "category": "About G1",
-   "en": "Which languages do you speak?",
-   "de": "Welche Sprachen sprichst du?",
-   "answer_en": "I speak English and German. Just talk to me in the language you like.",
-   "answer_de": "Ich spreche Deutsch und Englisch. Sprechen Sie einfach in Ihrer Sprache mit mir.",
-   "enabled": false,
-   "builtin": true
-  },
-  {
    "id": "feel",
    "category": "About G1",
    "en": "Do you have feelings?",
@@ -113,16 +73,6 @@
    "builtin": true
   },
   {
-   "id": "walk_how",
-   "category": "About G1",
-   "en": "How do you keep your balance?",
-   "de": "Wie hältst du das Gleichgewicht?",
-   "answer_en": "",
-   "answer_de": "",
-   "enabled": false,
-   "builtin": true
-  },
-  {
    "id": "lab",
    "category": "Lab & HFU",
    "en": "What do you do in this lab?",
@@ -137,26 +87,6 @@
    "category": "Lab & HFU",
    "en": "What is Furtwangen University?",
    "de": "Was ist die Hochschule Furtwangen?",
-   "answer_en": "",
-   "answer_de": "",
-   "enabled": false,
-   "builtin": true
-  },
-  {
-   "id": "ipse",
-   "category": "Lab & HFU",
-   "en": "What is IPSE?",
-   "de": "Was ist das IPSE?",
-   "answer_en": "",
-   "answer_de": "",
-   "enabled": false,
-   "builtin": true
-  },
-  {
-   "id": "thesis",
-   "category": "Lab & HFU",
-   "en": "What is your thesis project about?",
-   "de": "Worum geht es in deinem Masterprojekt?",
    "answer_en": "",
    "answer_de": "",
    "enabled": false,
@@ -477,6 +407,86 @@
    "category": "Lab & HFU",
    "en": "What are the safety rules here?",
    "de": "Welche Sicherheitsregeln gelten hier?",
+   "answer_en": "",
+   "answer_de": "",
+   "enabled": true,
+   "builtin": true
+  },
+  {
+   "id": "what_can",
+   "category": "About G1",
+   "en": "What can you do?",
+   "de": "Was kannst du?",
+   "answer_en": "",
+   "answer_de": "",
+   "enabled": true,
+   "builtin": true
+  },
+  {
+   "id": "how_heavy",
+   "category": "About G1",
+   "en": "How heavy are you?",
+   "de": "Wie schwer bist du?",
+   "answer_en": "",
+   "answer_de": "",
+   "enabled": true,
+   "builtin": true
+  },
+  {
+   "id": "sensors",
+   "category": "About G1",
+   "en": "How do you see the world?",
+   "de": "Wie siehst du die Welt?",
+   "answer_en": "",
+   "answer_de": "",
+   "enabled": true,
+   "builtin": true
+  },
+  {
+   "id": "languages",
+   "category": "About G1",
+   "en": "Which languages do you speak?",
+   "de": "Welche Sprachen sprichst du?",
+   "answer_en": "I speak English and German. Just talk to me in the language you like.",
+   "answer_de": "Ich spreche Deutsch und Englisch. Sprechen Sie einfach in Ihrer Sprache mit mir.",
+   "enabled": true,
+   "builtin": true
+  },
+  {
+   "id": "thesis",
+   "category": "Lab & HFU",
+   "en": "What is your thesis project about?",
+   "de": "Worum geht es in deinem Masterprojekt?",
+   "answer_en": "",
+   "answer_de": "",
+   "enabled": true,
+   "builtin": true
+  },
+  {
+   "id": "walk_how",
+   "category": "About G1",
+   "en": "How do you keep your balance?",
+   "de": "Wie hältst du das Gleichgewicht?",
+   "answer_en": "",
+   "answer_de": "",
+   "enabled": true,
+   "builtin": true
+  },
+  {
+   "id": "new1795604857825",
+   "category": "My cards",
+   "en": "how are u",
+   "de": "how are u",
+   "answer_en": "im fine",
+   "answer_de": "",
+   "enabled": true,
+   "builtin": false
+  },
+  {
+   "id": "ipse",
+   "category": "Lab & HFU",
+   "en": "What is IPSE?",
+   "de": "Was ist das IPSE?",
    "answer_en": "",
    "answer_de": "",
    "enabled": true,

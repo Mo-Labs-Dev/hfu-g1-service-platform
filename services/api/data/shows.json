@@ -1,0 +1,34 @@
+[
+ {
+  "id": "welcome_demo",
+  "title": "Welcome demo (example)",
+  "lang": "en",
+  "description": "Greeting, a short explanation and a wave - no walking. Good first test.",
+  "steps": [
+   {
+    "type": "say",
+    "text_en": "Hello everyone, I'm G1. Welcome to the robotics lab of Furtwangen University!",
+    "text_de": "Hallo zusammen, ich bin G1. Willkommen im Robotik-Labor der Hochschule Furtwangen!"
+   },
+   {
+    "type": "gesture",
+    "gesture": "face_wave"
+   },
+   {
+    "type": "ask",
+    "question_en": "What can you do?",
+    "question_de": "Was kannst du?"
+   },
+   {
+    "type": "pause",
+    "text": "Visitors may ask questions now"
+   },
+   {
+    "type": "say",
+    "text_en": "Thank you for visiting. Enjoy the rest of your day!",
+    "text_de": "Danke für Ihren Besuch. Einen schönen Tag noch!"
+   }
+  ],
+  "updated": "2026-11-25T12:29:16"
+ }
+]
