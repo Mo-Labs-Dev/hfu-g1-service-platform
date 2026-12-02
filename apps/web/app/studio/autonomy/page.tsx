@@ -14,10 +14,21 @@ type Check = { id: string; label: string; state: "ok" | "warn" | "fail" | "off" 
 type Settings = {
   enabled: boolean; auto_restart: boolean; go_home_on_critical_battery: boolean; return_home_after_min: number;
   stop_on_position_lost: boolean; voice_commands: boolean; home_radius_m: number; walk_engine: "classic" | "nav2";
+  auto_walking_mode?: boolean;
+};
+type WalkMode = { state: "off" | "waiting" | "arming" | "starting" | "running" | "ready" | "failed"; message: string; tries: number };
+const WALKMODE: Record<WalkMode["state"], [string, string, string]> = {
+  off: ["⏸", "Automatic start is off", "bg-[#f4f5f4] text-[#566373]"],
+  waiting: ["🕹️", "Waiting for G1", "bg-[#f4f5f4] text-[#36414b]"],
+  arming: ["⏳", "Getting ready", "bg-[#fff4de] text-[#9a6200]"],
+  starting: ["🔄", "Starting walking mode", "bg-[#fff4de] text-[#9a6200]"],
+  running: ["🔄", "Checking position", "bg-[#fff4de] text-[#9a6200]"],
+  ready: ["✅", "Walking mode ready", "bg-[#eaf7f2] text-[#00866a]"],
+  failed: ["⚠️", "Needs you", "bg-[#fdf0f0] text-[#a33]"],
 };
 type Brain = { state: string; detail: string; for_s: number; away_for_s: number | null; last_action: string; settings: Settings };
 type Health = { overall: string; checks: Check[]; robot: { fsm?: number; estop?: boolean; joystick?: boolean; battery?: number; guide_state?: string; localization?: string }; updated: string | null };
-type Data = { brain: Brain | null; health: Health | null; settings: Settings; service_control: { running: string | null; last: { label?: string; ok?: boolean; finished?: string }; output: string[] } };
+type Data = { brain: Brain | null; health: Health | null; settings: Settings; walkmode?: WalkMode; service_control: { running: string | null; last: { label?: string; ok?: boolean; finished?: string }; output: string[] } };
 
 const STATE_TEXT: Record<string, [string, string]> = {
   starting: ["⏳", "Starting up"],
@@ -184,6 +195,38 @@ export default function AutonomyPage() {
               <Fact label="E-stop" value={h?.robot.estop ? "ACTIVE" : "off"} warn={!!h?.robot.estop} />
               <Fact label="Joystick" value={h?.robot.joystick ? "in use" : "free"} />
             </div>
+          </section>
+
+          {/* automatic walking mode: no terminal */}
+          <section className="rounded-xl border border-[#d8dde1] bg-white p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[13px] font-bold uppercase tracking-[0.08em] text-[#36414b]">Walking mode</h2>
+              <label className="flex items-center gap-2 text-[12px] text-[#566373]">
+                start automatically
+                <Toggle on={s?.auto_walking_mode !== false} disabled={!s || busy} onChange={(v) => void save({ auto_walking_mode: v })} />
+              </label>
+            </div>
+            {data?.walkmode && (() => {
+              const [ic, label, cls] = WALKMODE[data.walkmode.state] ?? WALKMODE.waiting;
+              return (
+                <div className={`mt-3 flex items-center gap-3 rounded-lg px-4 py-3 ${cls}`}>
+                  <span className="text-[24px]">{ic}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[15px] font-bold">{label}</div>
+                    <div className="text-[12px]">{data.walkmode.message}</div>
+                  </div>
+                  {data.walkmode.state === "failed" && (
+                    <button onClick={() => void postJson("/api/autonomy/walkmode/retry", {}).then(load)}
+                      className="rounded border border-current px-3 py-1.5 text-[12px] font-bold">Try again</button>
+                  )}
+                </div>
+              );
+            })()}
+            <p className="mt-2 text-[12px] leading-[18px] text-[#657078]">
+              Put G1 into walking mode with the remote, on the HOME tape facing the marked direction, and let go. After 6 s of
+              standing still Studio starts LiDAR, FAST-LIO, the map position and the guide by itself and checks G1 really is at
+              HOME. Nothing moves.
+            </p>
           </section>
 
           <section className="rounded-xl border border-[#d8dde1] bg-white p-5">

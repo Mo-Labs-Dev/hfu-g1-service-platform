@@ -1,46 +1,35 @@
 [
  {
-  "name": "kitchen",
-  "x": 2.121,
-  "y": 6.24,
+  "name": "test1444",
+  "x": 0.438,
+  "y": -3.682,
   "yaw": null,
-  "title_en": "kitchen",
-  "title_de": "kitchen",
+  "title_en": "test1444",
+  "title_de": "test1444",
   "arrival_en": "",
   "arrival_de": "",
-  "created": "2026-11-25 13:22:57"
+  "created": "2026-12-02 16:44:49"
  },
  {
-  "name": "test",
-  "x": 0.496,
-  "y": -3.435,
+  "name": "test2",
+  "x": 2.215,
+  "y": 5.227,
   "yaw": null,
-  "title_en": "test",
-  "title_de": "test",
+  "title_en": "test2",
+  "title_de": "test2",
   "arrival_en": "",
   "arrival_de": "",
-  "created": "2026-11-25 13:33:19"
+  "created": "2026-12-02 14:53:52"
  },
  {
-  "name": "test12",
-  "x": 2.103,
-  "y": 4.85,
+  "name": "test56",
+  "x": 0.402,
+  "y": -4.539,
   "yaw": null,
-  "title_en": "test12",
-  "title_de": "test12",
+  "title_en": "test56",
+  "title_de": "test56",
   "arrival_en": "",
   "arrival_de": "",
-  "created": "2026-11-30 15:06:52"
- },
- {
-  "name": "test123",
-  "x": 1.961,
-  "y": 3.707,
-  "yaw": null,
-  "title_en": "test123",
-  "title_de": "test123",
-  "arrival_en": "",
-  "arrival_de": "",
-  "created": "2026-11-30 14:57:14"
+  "created": "2026-12-02 15:17:55"
  }
 ]

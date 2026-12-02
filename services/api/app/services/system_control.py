@@ -47,6 +47,12 @@ ACTIONS: dict[str, tuple[str, str, bool, list[list[str]]]] = {
                    False, [_script("g1_start_nav2.sh")]),
     "stop_nav2": ("Stop Nav2", "Stops Nav2 + bridge. Walking mode and the classic guide keep running.",
                   False, [_script("g1_stop_nav2.sh")]),
+    "status": ("Status check", "All services, battery and walking mode at a glance (g1_status.sh).",
+               False, [_script("g1_status.sh")]),
+    "backup": ("Backup robot code", "g1pilot-main -> ~/g1_backups (keeps the newest 10).",
+               False, [_script("g1_backup.sh")]),
+    "desktop_icon": ("Create desktop icon", "Puts a 'G1 Studio' icon on the Thor desktop (opens Studio as an app).",
+                     False, [_script("g1_desktop_icon.sh")]),
     "restart_camera": ("Restart camera bridge", "Use when the camera shows no frames.",
                        False, [_docker_pkill("g1_camera_bridge.py", "-TERM"), ["sleep", "2"],
                                _script("g1_start_all.sh")]),
@@ -103,6 +109,17 @@ class SystemControl:
                 raise RuntimeError(f"'{ACTIONS[self.running][0]}' is still running.")
             self.running = action
         threading.Thread(target=self._run, args=(action, label, steps), daemon=True).start()
+        return self.status()
+
+    def start_internal(self, action: str, why: str = "") -> dict:
+        """For Studio itself (automatic walking mode) - no PIN, same lock and output as a button press."""
+        label, _, _need_home, steps = ACTIONS[action]
+        with self._lock:
+            if self.running:
+                raise RuntimeError(f"'{ACTIONS[self.running][0]}' is still running.")
+            self.running = action
+        threading.Thread(target=self._run, args=(action, f"{label} - {why}" if why else label, steps),
+                         daemon=True).start()
         return self.status()
 
     def _run(self, action: str, label: str, steps: list[list[str]]) -> None:

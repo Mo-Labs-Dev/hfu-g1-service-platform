@@ -1,0 +1,26 @@
+{
+  "active": "g1",
+  "robots": [
+    {
+      "id": "g1",
+      "name": "G1 (HFU humanoid)",
+      "type": "g1",
+      "host": "192.168.123.161",
+      "notes": ""
+    },
+    {
+      "id": "sim",
+      "name": "Simulated robot",
+      "type": "sim",
+      "host": "",
+      "notes": "for demos without hardware"
+    },
+    {
+      "id": "a1_hfu_dog",
+      "name": "A1 (HFU Dog)",
+      "type": "a1",
+      "host": "192.168.123.161",
+      "notes": ""
+    }
+  ]
+}

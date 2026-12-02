@@ -1,30 +1,45 @@
 "use client";
 
-// G1 Studio - Show Mode
-// Build a demo from blocks (say, answer, gesture, walk, point, wait, pause) and run it with one button,
-// step by step (operator presses Continue) or automatically. Stop is always available (no PIN).
+// G1 Studio - Shows & Missions
+// Build a demo or a mission from blocks (say, answer, gesture, walk, point, wait, pause, home, go to point,
+// battery check) and run it with one button, step by step or automatically - on G1 or on the Simulated
+// robot. Missions can repeat (patrol) and start on a schedule. Stop is always available (no PIN).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiBase, getJson, postJson, sendJson } from "@/lib/g1api";
 import { usePin } from "@/components/studio/usePin";
+import MiniMap from "@/components/studio/MiniMap";
+import MapPointPicker from "@/components/studio/MapPointPicker";
 
 type Step = {
-  type: "say" | "ask" | "gesture" | "walk" | "point" | "wait" | "pause";
+  type: "say" | "ask" | "gesture" | "walk" | "point" | "wait" | "pause" | "home" | "goto" | "battery";
   text_en?: string; text_de?: string; question_en?: string; question_de?: string;
   gesture?: string; destination?: string; target?: string; seconds?: number; text?: string;
+  x?: number; y?: number; name?: string; min?: number;
 };
-type Show = { id: string; title: string; lang: "en" | "de"; description: string; steps: Step[]; updated?: string };
+type Schedule = { enabled: boolean; times: string[]; days: number[] };
+type Show = {
+  id: string; title: string; lang: "en" | "de"; description: string; steps: Step[]; updated?: string;
+  repeat?: number; schedule?: Schedule;
+};
 type LogEntry = { i: number; type: string; label: string; result: "done" | "failed"; seconds: number; message: string };
 type RunState = {
   state: "idle" | "running" | "waiting" | "done" | "stopped" | "failed";
   show: string | null; title: string; step: number; steps: number; label: string; message: string;
   mode: "auto" | "step"; lang: string; log: LogEntry[]; labels: string[];
+  round?: number; rounds?: number; target?: "robot" | "sim"; trigger?: string;
 };
 type ShowsResponse = {
   shows: Show[]; state: RunState | null; destinations: { name: string; title: string }[];
-  gestures: string[]; targets: string[]; max_steps: number;
+  gestures: string[]; targets: string[]; max_steps: number; max_repeat?: number;
+  upcoming?: { show: string; title: string; at: string }[]; home?: { x: number; y: number } | null;
 };
-type RunRec = { started: string; title: string; result: string; duration_s: number; steps_done: number; steps_total: number; mode: string; message: string };
+type RunRec = {
+  started: string; title: string; result: string; duration_s: number; steps_done: number; steps_total: number; mode: string; message: string;
+  rounds_done?: number; target?: string; trigger?: string;
+};
+type SimStatus = { pose?: { x: number; y: number; yaw: number }; battery?: number; message?: string; mode?: string };
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 const BLOCKS: { type: Step["type"]; label: string; icon: string; hint: string; motion?: boolean; make: () => Step }[] = [
   { type: "say", label: "Say", icon: "💬", hint: "G1 says your sentence", make: () => ({ type: "say", text_en: "", text_de: "" }) },
@@ -34,9 +49,12 @@ const BLOCKS: { type: Step["type"]; label: string; icon: string; hint: string; m
   { type: "point", label: "Point at", icon: "👉", hint: "Camera-guided arm points at a tag", motion: true, make: () => ({ type: "point", target: "object" }) },
   { type: "wait", label: "Wait", icon: "⏱", hint: "Pause a few seconds", make: () => ({ type: "wait", seconds: 3 }) },
   { type: "pause", label: "Wait for operator", icon: "✋", hint: "Continues when you press Continue", make: () => ({ type: "pause", text: "Visitors may ask questions" }) },
+  { type: "goto", label: "Go to point", icon: "📍", hint: "Walk to any point you pick on the map", motion: true, make: () => ({ type: "goto", x: 0, y: 0, name: "" }) },
+  { type: "home", label: "Go home", icon: "🏠", hint: "Walk back to HOME", motion: true, make: () => ({ type: "home" }) },
+  { type: "battery", label: "Battery check", icon: "🔋", hint: "Below N %: walk home and end the mission", make: () => ({ type: "battery", min: 30 }) },
 ];
 const ICON: Record<string, string> = Object.fromEntries(BLOCKS.map((b) => [b.type, b.icon]));
-const MOTION = new Set(["gesture", "walk", "point"]);
+const MOTION = new Set(["gesture", "walk", "point", "home", "goto"]);
 const TARGET_NAMES: Record<string, string> = { object: "the object (tag 0)", target_a: "target A (tag 1)", target_b: "target B (tag 2)" };
 
 const input = "w-full rounded border border-[#c6ccd1] px-2.5 py-1.5 text-[13px] text-[#292f33] outline-none focus:border-[#009b77]";
@@ -53,6 +71,10 @@ export default function ShowModePage() {
   const [safetyOk, setSafetyOk] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [target, setTarget] = useState<"robot" | "sim">("robot");
+  const [sim, setSim] = useState<SimStatus | null>(null);
+  const [simTrail, setSimTrail] = useState<[number, number][]>([]);
+  const [timesText, setTimesText] = useState("");
 
   const flash = useCallback((text: string, error = false) => {
     setMessage({ text, error });
@@ -111,6 +133,20 @@ export default function ShowModePage() {
   }, []);
 
   const running = run?.state === "running" || run?.state === "waiting";
+  const simActive = running && run?.target === "sim";
+  useEffect(() => {
+    if (!simActive) return;
+    setSimTrail([]);
+    const t = setInterval(() => {
+      getJson<SimStatus>("/api/shows/sim", 1500)
+        .then((st) => {
+          setSim(st);
+          if (st.pose) setSimTrail((tr) => [...tr.slice(-600), [st.pose!.x, st.pose!.y]]);
+        })
+        .catch(() => undefined);
+    }, 500);
+    return () => clearInterval(t);
+  }, [simActive]);
   useEffect(() => {
     if (run && !running) loadRuns();
   }, [run?.state, running, loadRuns]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -143,7 +179,7 @@ export default function ShowModePage() {
 
   const start = () => withPin(async (pin) => {
     if (!selected) return;
-    const r = await postJson<RunState>(`/api/shows/${selected}/start`, { pin, mode, lang, start_at: 0 });
+    const r = await postJson<RunState>(`/api/shows/${selected}/start`, { pin, mode, lang, start_at: 0, target });
     setRun(r);
     setSafetyOk(false);
   });
@@ -188,7 +224,12 @@ export default function ShowModePage() {
     });
 
   const isThisShow = run && run.show === selected;
-  const canStart = !!saved && !dirty && !running && !busy && (!hasMotion || safetyOk);
+  const canStart = !!saved && !dirty && !running && !busy && (!hasMotion || safetyOk || target === "sim");
+  const schedule: Schedule = draft?.schedule ?? { enabled: false, times: [], days: [] };
+  useEffect(() => {
+    setTimesText((draft?.schedule?.times ?? []).join(", "));
+  }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setSchedule = (patch: Partial<Schedule>) => setDraft((d) => (d ? { ...d, schedule: { ...schedule, ...patch } } : d));
 
   return (
     <div className="min-h-[calc(100vh-88px)] bg-[#f7f8f7]">
@@ -197,9 +238,9 @@ export default function ShowModePage() {
         <div className="mx-auto flex max-w-[1500px] flex-wrap items-center gap-4 px-6 py-4 md:px-10">
           <div>
             <div className="h-[3px] w-10 bg-[#009b77]" />
-            <h1 className="mt-2 text-[24px] font-bold tracking-[-0.03em] text-[#292f33]">Show Mode</h1>
+            <h1 className="mt-2 text-[24px] font-bold tracking-[-0.03em] text-[#292f33]">Shows & Missions</h1>
           </div>
-          <p className="text-[13px] text-[#657078]">Build a demo from blocks – run it with one button</p>
+          <p className="text-[13px] text-[#657078]">Build a demo or a mission from blocks – test it in simulation, run it on G1, repeat or schedule it</p>
           {running && (
             <button onClick={() => void stop()}
               className="ml-auto rounded bg-[#c62828] px-6 py-2.5 text-[15px] font-bold text-white shadow hover:bg-[#a51f1f]">
@@ -221,7 +262,7 @@ export default function ShowModePage() {
         {/* ---------------- show list ---------------- */}
         <section className="h-fit rounded-lg border border-[#d8dde1] bg-white p-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-[13px] font-bold uppercase tracking-[0.08em] text-[#36414b]">Shows</h2>
+            <h2 className="text-[13px] font-bold uppercase tracking-[0.08em] text-[#36414b]">Shows & missions</h2>
             <button onClick={newShow} disabled={running} className="text-[12px] font-bold text-[#00866a] underline disabled:opacity-40">+ New</button>
           </div>
           <div className="mt-3 flex flex-col gap-1.5">
@@ -232,6 +273,8 @@ export default function ShowModePage() {
                 {s.title}
                 <div className={`text-[11px] ${s.id === selected ? "text-[#c9d1d6]" : "text-[#8a949c]"}`}>
                   {s.steps.length} steps{s.steps.some((x) => MOTION.has(x.type)) ? " · moves" : ""}
+                  {(s.repeat ?? 1) !== 1 ? ` · ${s.repeat === 0 ? "loops" : `${s.repeat}×`}` : ""}
+                  {s.schedule?.enabled ? " · ⏰" : ""}
                 </div>
               </button>
             ))}
@@ -260,6 +303,41 @@ export default function ShowModePage() {
                     className="rounded bg-[#009b77] px-4 py-1.5 text-[12px] font-bold text-white disabled:opacity-40">{dirty ? "Save show" : "Saved"}</button>
                 </div>
               </div>
+
+              <fieldset disabled={running} className="mt-4 grid grid-cols-1 gap-3 rounded-lg border border-[#e0e3e1] bg-[#fafbfa] p-3 md:grid-cols-[220px_1fr]">
+                <label className="text-[12px] font-semibold text-[#566373]">
+                  Repeat
+                  <select className={`${input} mt-1`} value={draft.repeat ?? 1}
+                    onChange={(e) => setDraft({ ...draft, repeat: Number(e.target.value), ...(Number(e.target.value) === 0 ? { schedule: { ...schedule, enabled: false } } : {}) })}>
+                    {[1, 2, 3, 5, 10, 20].map((n) => <option key={n} value={n}>{n === 1 ? "once" : `${n} times`}</option>)}
+                    <option value={0}>until Stop (patrol)</option>
+                  </select>
+                </label>
+                <div className="text-[12px] font-semibold text-[#566373]">
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={schedule.enabled} disabled={(draft.repeat ?? 1) === 0}
+                      onChange={(e) => setSchedule({ enabled: e.target.checked })} />
+                    Start automatically {(draft.repeat ?? 1) === 0 && <span className="font-normal text-[#8a949c]">(not with “until Stop”)</span>}
+                  </label>
+                  {schedule.enabled && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {DAYS.map((d, k) => (
+                        <button key={d} type="button"
+                          onClick={() => setSchedule({ days: schedule.days.includes(k) ? schedule.days.filter((x) => x !== k) : [...schedule.days, k].sort() })}
+                          className={`rounded px-2 py-1 text-[11px] font-bold ${schedule.days.includes(k) ? "bg-[#009b77] text-white" : "bg-white text-[#566373] ring-1 ring-[#c6ccd1]"}`}>
+                          {d}
+                        </button>
+                      ))}
+                      <input className={`${input} w-40`} placeholder="10:00, 15:30" value={timesText}
+                        onChange={(e) => setTimesText(e.target.value)}
+                        onBlur={() => setSchedule({ times: timesText.split(/[ ,;]+/).map((x) => x.trim()).filter(Boolean) })} />
+                      <span className="w-full font-normal text-[#8a949c]">
+                        Runs automatically only when G1 is ready (Autonomy allows motion, nothing else running). Skipped starts appear in Live View.
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </fieldset>
 
               <div className="mt-5 flex flex-col gap-2">
                 {draft.steps.map((s, i) => {
@@ -315,6 +393,11 @@ export default function ShowModePage() {
                 {run.state === "running" ? "Running" : run.state === "waiting" ? "Waiting for you" : run.state} · {run.title}
               </div>
               {running && <div className="mt-1 text-[15px] font-bold text-[#292f33]">Step {run.step + 1}/{run.steps}: {run.label}</div>}
+              {running && ((run.rounds ?? 1) !== 1) && (
+                <div className="mt-0.5 text-[12px] font-semibold text-[#566373]">Round {run.round}{run.rounds ? ` of ${run.rounds}` : " (until Stop)"}</div>
+              )}
+              {run.target === "sim" && <div className="mt-1 inline-block rounded bg-[#e8effc] px-2 py-0.5 text-[11px] font-bold text-[#2f6fdb]">SIMULATION</div>}
+              {run.trigger === "schedule" && <div className="ml-1 mt-1 inline-block rounded bg-[#fff4e0] px-2 py-0.5 text-[11px] font-bold text-[#9a5b00]">⏰ scheduled</div>}
               {run.message && <div className="mt-1 text-[13px] text-[#36414b]">{run.message}</div>}
               <div className="mt-2 h-1.5 overflow-hidden rounded bg-white">
                 <div className="h-full bg-[#009b77] transition-all" style={{ width: `${(run.log.filter((l) => l.result === "done").length / Math.max(1, run.steps)) * 100}%` }} />
@@ -329,8 +412,29 @@ export default function ShowModePage() {
             </div>
           )}
 
+          {simActive && (
+            <div className="mt-3 overflow-hidden rounded-lg border border-[#d8dde1]">
+              <MiniMap pose={sim?.pose ?? null} path={simTrail} height={260} fit="path" />
+              <div className="flex justify-between bg-[#f7f8f7] px-3 py-1.5 text-[11px] text-[#566373]">
+                <span className="truncate">{sim?.message ?? ""}</span>
+                {sim?.battery !== undefined && <span>🔋 {sim.battery?.toFixed(0)} %</span>}
+              </div>
+            </div>
+          )}
+
           {!running && (
             <>
+              <div className="mt-4 text-[12px] font-semibold text-[#566373]">Run on</div>
+              <div className="mt-1 flex overflow-hidden rounded border border-[#c6ccd1] text-[12px] font-bold">
+                {([["robot", "G1 robot"], ["sim", "Simulation"]] as const).map(([k, l]) => (
+                  <button key={k} onClick={() => setTarget(k)} className={`flex-1 py-2 ${target === k ? (k === "sim" ? "bg-[#2f6fdb] text-white" : "bg-[#009b77] text-white") : "bg-white text-[#36414b]"}`}>{l}</button>
+                ))}
+              </div>
+              {target === "sim" && (
+                <p className="mt-1 text-[11px] text-[#566373]">
+                  The Simulated robot walks the mission on the Lab Map (straight lines, no-go zones checked). Nothing on G1 moves.
+                </p>
+              )}
               <div className="mt-4 text-[12px] font-semibold text-[#566373]">Mode</div>
               <div className="mt-1 flex overflow-hidden rounded border border-[#c6ccd1] text-[12px] font-bold">
                 {([["step", "Step by step"], ["auto", "Automatic"]] as const).map(([k, l]) => (
@@ -343,7 +447,7 @@ export default function ShowModePage() {
                   <button key={l} onClick={() => setLang(l)} className={`flex-1 py-2 ${lang === l ? "bg-[#009b77] text-white" : "bg-white text-[#36414b]"}`}>{l === "en" ? "English" : "Deutsch"}</button>
                 ))}
               </div>
-              {hasMotion && (
+              {hasMotion && target === "robot" && (
                 <label className="mt-4 flex items-start gap-2 rounded border border-[#f2e2c4] bg-[#fffaf0] p-3 text-[12px] text-[#6b4a12]">
                   <input type="checkbox" className="mt-0.5" checked={safetyOk} onChange={(e) => setSafetyOk(e.target.checked)} />
                   <span>This show <b>moves the robot</b>. Remote in my hand, G1 in walking mode on HOME, nobody within 1 m, path free.</span>
@@ -352,11 +456,22 @@ export default function ShowModePage() {
               {dirty && <div className="mt-3 text-[12px] font-semibold text-[#9a5b00]">Save the show before running it.</div>}
               <button onClick={() => void start()} disabled={!canStart}
                 className="mt-4 w-full rounded bg-[#009b77] py-3 text-[15px] font-bold text-white disabled:opacity-40">
-                ▶ Start show
+                {target === "sim" ? "▶ Test in simulation" : "▶ Start on G1"}
               </button>
               <p className="mt-2 text-[11px] text-[#8a949c]">
                 Step by step: you press Continue after every block. Any failed block stops the show and all motion.
               </p>
+            </>
+          )}
+
+          {(data?.upcoming?.length ?? 0) > 0 && (
+            <>
+              <h3 className="mt-6 text-[11px] font-bold uppercase tracking-[0.08em] text-[#657078]">Scheduled</h3>
+              <div className="mt-2 flex flex-col gap-1 text-[12px]">
+                {data!.upcoming!.map((u, i) => (
+                  <div key={i} className="flex justify-between"><span className="truncate text-[#36414b]">⏰ {u.title}</span><span className="text-[#8a949c]">{u.at}</span></div>
+                ))}
+              </div>
             </>
           )}
 
@@ -366,8 +481,12 @@ export default function ShowModePage() {
             {runs.map((r, i) => (
               <div key={i} className="flex items-center gap-2 text-[12px]">
                 <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${r.result === "done" ? "bg-[#eaf7f2] text-[#00866a]" : r.result === "stopped" ? "bg-[#f0f2f3] text-[#566373]" : "bg-[#fdf0f0] text-[#a33]"}`}>{r.result}</span>
-                <span className="flex-1 truncate text-[#36414b]" title={r.message}>{r.title}</span>
-                <span className="text-[#8a949c]">{r.steps_done}/{r.steps_total} · {Math.round(r.duration_s)} s</span>
+                <span className="flex-1 truncate text-[#36414b]" title={r.message}>
+                  {r.target === "sim" ? "🧪 " : ""}{r.trigger === "schedule" ? "⏰ " : ""}{r.title}
+                </span>
+                <span className="text-[#8a949c]">
+                  {(r.rounds_done ?? 1) > 1 ? `${r.rounds_done} rounds · ` : `${r.steps_done}/${r.steps_total} · `}{Math.round(r.duration_s)} s
+                </span>
               </div>
             ))}
           </div>
@@ -436,5 +555,44 @@ function StepFields({ step, onChange, data }: { step: Step; onChange: (p: Partia
       );
     case "pause":
       return <input className={input} maxLength={120} placeholder="Note for the operator" value={step.text || ""} onChange={(e) => onChange({ text: e.target.value })} />;
+    case "home":
+      return <div className="text-[12px] text-[#566373]">Walks back to HOME {data?.home ? "" : "– HOME is not set on the Lab Map yet!"}</div>;
+    case "battery":
+      return (
+        <label className="flex flex-wrap items-center gap-2 text-[13px] text-[#36414b]">
+          Below
+          <input type="number" min={5} max={95} step={5} className={`${input} w-20`} value={step.min ?? 30}
+            onChange={(e) => onChange({ min: Number(e.target.value) })} />
+          % → walk home and end the mission
+        </label>
+      );
+    case "goto":
+      return <GotoFields step={step} onChange={onChange} />;
   }
+}
+
+function GotoFields({ step, onChange }: { step: Step; onChange: (p: Partial<Step>) => void }) {
+  const [picking, setPicking] = useState(false);
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[13px] text-[#36414b]">
+      <input className={`${input} w-44`} maxLength={40} placeholder="Name (e.g. Window)" value={step.name || ""}
+        onChange={(e) => onChange({ name: e.target.value })} />
+      x <input type="number" step={0.1} className={`${input} w-24`} value={step.x ?? 0} onChange={(e) => onChange({ x: Number(e.target.value) })} />
+      y <input type="number" step={0.1} className={`${input} w-24`} value={step.y ?? 0} onChange={(e) => onChange({ y: Number(e.target.value) })} />
+      <button type="button" onClick={() => setPicking(true)}
+        className="rounded border border-[#c6ccd1] px-3 py-1.5 text-[12px] font-bold text-[#36414b] hover:border-[#009b77]">
+        📍 Pick on map
+      </button>
+      {picking && (
+        <MapPointPicker
+          initial={step.x !== undefined && step.y !== undefined && (step.x !== 0 || step.y !== 0) ? { x: step.x, y: step.y } : null}
+          onCancel={() => setPicking(false)}
+          onPick={(p) => {
+            onChange({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 });
+            setPicking(false);
+          }}
+        />
+      )}
+    </div>
+  );
 }

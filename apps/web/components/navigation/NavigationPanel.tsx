@@ -373,7 +373,7 @@ export default function NavigationPanel() {
         <div className="px-7 py-7">
           <p className="text-[13px] leading-6 text-[#707b81]">
             Execute the saved Coffee Machine workflow
-            using the G1 Studio Task Engine. The
+            using the Robo Studio Task Engine. The
             physical G1 speaks the announcements,
             while navigation remains simulated.
           </p>

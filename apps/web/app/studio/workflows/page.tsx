@@ -183,7 +183,7 @@ export default function WorkflowsPage() {
               </p>
 
               <p className="mt-2 text-[10px] text-[#a1a8ab]">
-                Start the G1 Studio backend and reload this page.
+                Start the Robo Studio backend and reload this page.
               </p>
             </div>
           </div>

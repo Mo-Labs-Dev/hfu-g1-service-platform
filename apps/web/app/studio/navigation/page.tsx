@@ -591,7 +591,7 @@ export default function NavigationPage() {
       <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#008567]">
-            HFU · IPSE · G1 Studio
+            HFU · IPSE · Robo Studio
           </p>
 
           <h1 className="mt-2 text-[30px] font-bold text-[#292f33]">

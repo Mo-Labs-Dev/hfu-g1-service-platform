@@ -27,6 +27,9 @@ from app.api.interaction_control import router as interaction_control_router
 from app.api.interaction_control import cards_router as talk_cards_router
 from app.api.studio_plus import router as studio_plus_router
 from app.api.autonomy import router as autonomy_router
+from app.api.system_page import router as system_page_router
+from app.api.robots import router as robots_router
+from app.api.auth import middleware as auth_middleware, router as auth_router
 from app.api.websocket import manager, router as websocket_router
 from app.api.visitor_safety import router as visitor_safety_router
 from app.api.visitor_welcome import router as visitor_welcome_router
@@ -115,6 +118,7 @@ async def lifespan(app: FastAPI):
     activity_service.broadcaster = _push
     show_service.get_runner(_loop, _push)
     activity_task = asyncio.create_task(activity_service.run_forever())
+    mission_schedule_task = asyncio.create_task(show_service.run_scheduler())
     # health watchdog (self-healing) + G1 brain (Studio -> Autonomy)
     from app.services import brain_service, health_service
     health_service.start(_push)
@@ -138,6 +142,7 @@ async def lifespan(app: FastAPI):
         battery_task.cancel()
         attract_task.cancel()
         activity_task.cancel()
+        mission_schedule_task.cancel()
         health_task.cancel()
         brain_task.cancel()
         if show_service.runner is not None:
@@ -161,6 +166,9 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+# Robo Studio login + roles (added BEFORE CORS so CORS stays the outer layer and 401/403 carry CORS headers)
+app.middleware("http")(auth_middleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -202,6 +210,9 @@ app.include_router(interaction_control_router)
 app.include_router(talk_cards_router)
 app.include_router(studio_plus_router)
 app.include_router(autonomy_router)
+app.include_router(system_page_router)
+app.include_router(robots_router)
+app.include_router(auth_router)
 
 
 @app.get("/api/health")

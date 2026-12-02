@@ -358,3 +358,37 @@ async def goto(body: GotoBody):
     if code >= 400:
         raise HTTPException(409 if code == 409 else 502, (data or {}).get("detail", "could not start"))
     return data
+
+
+# ---------------------------------------------------------------- no-go zones
+class NogoBody(BaseModel):
+    pin: str = ""
+    zones: list[dict]
+
+
+@router.get("/nogo")
+async def nogo_get():
+    from app.services import nogo_service
+    data = nogo_service.load()
+    data["warnings"] = nogo_service.conflicts(data["zones"], nogo_service.places())
+    return data
+
+
+@router.put("/nogo")
+async def nogo_put(body: NogoBody):
+    from app.services import activity_service, nogo_service
+    _pin(body.pin)
+    try:
+        data = nogo_service.save(body.zones)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except OSError as exc:
+        raise HTTPException(500, f"could not write the zones file: {exc}")
+    data["warnings"] = nogo_service.conflicts(data["zones"], nogo_service.places())
+    on = sum(1 for z in data["zones"] if z["enabled"])
+    try:
+        activity_service.add_event("map", f"No-go zones saved ({on} active)",
+                                   "classic walking uses them now; Nav2 after its next start")
+    except Exception:
+        pass
+    return data

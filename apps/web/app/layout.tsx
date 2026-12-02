@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "G1 Studio",
-  description: "Engineering platform for the Unitree G1 humanoid robot",
+  title: "Robo Studio",
+  description: "HFU robot engineering platform - G1, A1 and more",
 };
 
 export default function RootLayout({

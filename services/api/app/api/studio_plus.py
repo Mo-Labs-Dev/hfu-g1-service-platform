@@ -72,9 +72,11 @@ async def shows_list():
         dests = [{"name": d["name"], "title": d.get("title_en") or d["name"]} for d in destinations_service.list_all()]
     except Exception:
         dests = []
-    return {"shows": show_service.load_shows(), "state": show_service.runner.snapshot() if show_service.runner else None,
+    shows = show_service.load_shows()
+    return {"shows": shows, "state": show_service.runner.snapshot() if show_service.runner else None,
             "destinations": dests, "gestures": list(show_service.GESTURES), "targets": list(show_service.TARGETS),
-            "max_steps": show_service.MAX_STEPS}
+            "max_steps": show_service.MAX_STEPS, "max_repeat": show_service.MAX_REPEAT,
+            "upcoming": show_service.next_runs(shows), "home": show_service._home_pose()}
 
 
 class ShowBody(BaseModel):
@@ -106,6 +108,7 @@ class StartBody(BaseModel):
     mode: Literal["auto", "step"] = "step"
     lang: Literal["en", "de"] | None = None
     start_at: int = 0
+    target: Literal["robot", "sim"] = "robot"
 
 
 @router.post("/api/shows/{show_id}/start")
@@ -116,9 +119,21 @@ async def shows_start(show_id: str, body: StartBody):
     except KeyError:
         raise HTTPException(404, "Unknown show")
     try:
-        return _runner().start(show, body.mode, body.lang, body.start_at)
+        hw = show_service.SimHw() if body.target == "sim" else None
+        return _runner().start(show, body.mode, body.lang, body.start_at, hw=hw, target=body.target)
     except (RuntimeError, ValueError) as exc:
         raise HTTPException(409, str(exc))
+
+
+@router.get("/api/shows/sim")
+async def shows_sim():
+    """Simulated robot pose + last words, for the mission preview map."""
+    from app.services import robots_service
+    try:
+        st = await run_in_threadpool(lambda: robots_service.get().adapter("sim").status())
+    except Exception as exc:
+        raise HTTPException(404, f"Simulated robot not available: {exc}")
+    return st
 
 
 @router.post("/api/shows/stop")
@@ -179,3 +194,29 @@ async def evaluation_export(kind: str):
         raise HTTPException(404, "kind must be conversations, points, shows or paths")
     return Response(content=text, media_type="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="g1_{kind}.csv"'})
+
+
+# ---------------------------------------------------------------- obstacle diagnosis (why did G1 stop?)
+@router.get("/api/activity/obstacles")
+async def obstacles(limit: int = 200):
+    from app.services import obstacle_diag
+    return await run_in_threadpool(obstacle_diag.summary, max(1, min(limit, 1000)))
+
+
+@router.get("/api/activity/obstacles/photo/{name}")
+async def obstacle_photo(name: str):
+    from fastapi.responses import FileResponse
+    from app.services import obstacle_diag
+    try:
+        return FileResponse(obstacle_diag.photo_path(name), media_type="image/jpeg")
+    except KeyError:
+        raise HTTPException(404, "No such photo")
+
+
+@router.get("/api/activity/obstacles/{item}")
+async def obstacle(item: int):
+    from app.services import obstacle_diag
+    try:
+        return await run_in_threadpool(obstacle_diag.get, item)
+    except KeyError:
+        raise HTTPException(404, "Unknown stop")

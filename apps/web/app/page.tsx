@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
-import Header from "@/components/layout/Header";
+import Header, { useLoginState } from "@/components/layout/Header";
 import G1Model from "@/components/robot/G1Model";
+import { BRAND, visibleModules } from "@/lib/modules";
 
 type RobotStatus = {
   connected?: boolean;
@@ -22,7 +23,7 @@ export default function HomePage() {
     useState(false);
 
   const [startupText, setStartupText] =
-    useState("INITIALIZING G1 PLATFORM...");
+    useState("INITIALIZING ROBO STUDIO...");
 
   useEffect(() => {
     const timers = [
@@ -131,7 +132,7 @@ export default function HomePage() {
                 text-[#879198]
               "
             >
-              Humanoid Robot Engineering Platform
+              Robot Engineering Platform · HFU
             </p>
 
 
@@ -145,7 +146,7 @@ export default function HomePage() {
                 text-[#2d3337]
               "
             >
-              G1 Studio
+              {BRAND}
             </h1>
 
 
@@ -159,8 +160,8 @@ export default function HomePage() {
                 text-[#657078]
               "
             >
-              Engineering, configuration and management environment
-              for the Unitree G1 humanoid robot.
+              One place to connect, run and evaluate the lab&apos;s robots –
+              the Unitree G1 humanoid, the A1 robot dog and the simulation.
             </p>
 
 
@@ -250,42 +251,10 @@ export default function HomePage() {
 
 
             {/* =========================================== */}
-            {/* ENTER STUDIO */}
+            {/* MODULES */}
             {/* =========================================== */}
 
-            <div className="mt-10">
-
-              <Link
-                href="/studio"
-                className="
-                  inline-flex
-                  items-center
-                  gap-7
-                  border
-                  border-[#009b77]
-                  bg-[#009b77]
-                  px-7
-                  py-4
-                  text-[11px]
-                  font-bold
-                  uppercase
-                  tracking-[0.16em]
-                  text-white
-                  transition-all
-                  duration-300
-                  hover:bg-[#007e62]
-                  hover:shadow-[0_10px_28px_rgba(0,155,119,0.20)]
-                "
-              >
-                Enter G1 Studio
-
-                <span className="text-[15px]">
-                  →
-                </span>
-
-              </Link>
-
-            </div>
+            <ModuleGrid />
 
           </section>
 
@@ -379,7 +348,7 @@ export default function HomePage() {
                 text-[#687278]
               "
             >
-              © 2026 G1 Studio · Institut für Produkt und Service Engineering
+              © 2026 {BRAND} · Institut für Produkt und Service Engineering
             </p>
 
             <p
@@ -424,6 +393,43 @@ export default function HomePage() {
 
       </footer>
 
+    </div>
+  );
+}
+
+function ModuleGrid() {
+  const { user, checked } = useLoginState();
+  if (checked && !user) {
+    return (
+      <div className="mt-10">
+        <Link
+          href="/login"
+          className="inline-flex items-center gap-7 border border-[#009b77] bg-[#009b77] px-7 py-4 text-[11px] font-bold uppercase tracking-[0.16em] text-white transition-all duration-300 hover:bg-[#007e62] hover:shadow-[0_10px_28px_rgba(0,155,119,0.20)]"
+        >
+          Log in to {BRAND}
+          <span className="text-[15px]">→</span>
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-10">
+      <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#879198]">
+        {user ? `Welcome, ${user.name.split(" ")[0]} – choose a module` : "Modules"}
+      </p>
+      <div className="mt-4 grid max-w-[600px] grid-cols-2 gap-3 md:grid-cols-3">
+        {visibleModules(user?.role).map((m) => (
+          <Link
+            key={m.id}
+            href={m.pages[0].href}
+            className="group border border-[#e0e3e1] bg-white px-4 py-3 transition-all duration-200 hover:border-[#009b77] hover:shadow-[0_10px_28px_rgba(0,155,119,0.12)]"
+          >
+            <div className="text-[20px]">{m.icon}</div>
+            <div className="mt-1 text-[14px] font-bold text-[#2d3337] group-hover:text-[#00866a]">{m.name}</div>
+            <div className="mt-0.5 text-[11px] leading-4 text-[#8a9398]">{m.pages.length} page{m.pages.length === 1 ? "" : "s"}</div>
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }

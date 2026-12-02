@@ -8,6 +8,7 @@ import LabMapCanvas, { MapInfo, MapRoute, Pose, ROUTE_COLORS } from "@/component
 import { apiBase, getJson, postJson, sendJson } from "@/lib/g1api";
 import { usePin } from "@/components/studio/usePin";
 import TourEditor from "@/components/studio/TourEditor";
+import { useNogoZones } from "@/components/studio/NogoZones";
 
 type Alignment = {
   home: { x: number; y: number; yaw: number } | null;
@@ -298,6 +299,8 @@ export default function LabMapPage() {
     });
   }
 
+  const nogo = useNogoZones(withPin, flash);
+
   const home = info?.alignment?.home ?? null;
   const route = useMemo(() => routes.find((r) => r.name === selectedRoute) || null, [routes, selectedRoute]);
   const routeColor = (name: string) => ROUTE_COLORS[Math.max(0, routes.findIndex((r) => r.name === name)) % ROUTE_COLORS.length];
@@ -367,6 +370,10 @@ export default function LabMapPage() {
               onDraftHome={setDraftHome}
               selectedStop={selectedStop}
               blockedSpots={blockedSpots}
+              zones={nogo.zones}
+              selectedZone={nogo.selected}
+              draftZone={nogo.draft}
+              onMapClick={nogo.drawing ? (p) => void nogo.onMapClick(p) : undefined}
               overlayPaths={[
                 ...(planPath ? [{ points: planPath.path, color: "#2f6fdb", dash: true, width: 3 }] : []),
                 ...(guide?.kind === "goto" && guide.path && !["done", "cancelled", "aborted", "idle"].includes(guide.state)
@@ -523,6 +530,8 @@ export default function LabMapPage() {
               </div>
             )}
           </section>
+
+          {nogo.panel}
 
           {/* destinations: autonomous walking */}
           <section className="rounded-lg border border-[#d8dde1] bg-white p-5">

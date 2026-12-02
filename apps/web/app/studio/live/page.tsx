@@ -20,12 +20,12 @@ type Activity = { events: Ev[]; now: Now; recording: boolean; recording_points: 
 type PathItem = { id: string; started: string; route: string; kind: string; result: string; duration_s: number; length_m: number; blocked: number; points: number };
 type Traj = { started: string; route: string; result: string; duration_s: number; length_m: number; samples: [number, number, number, number, string][]; blocked: [number, number][] };
 
-const KIND_ICON: Record<string, string> = { talk: "💬", walk: "🚶", arm: "👉", show: "🎬", brain: "🧠", system: "🔧" };
+const KIND_ICON: Record<string, string> = { talk: "💬", walk: "🚶", arm: "👉", show: "🎬", brain: "🧠", system: "🔧", robot: "🐕" };
 const IDLE_ARM = new Set(["idle", "done", "failed", "refused", "stopped", null as unknown as string]);
 const IDLE_WALK = new Set(["idle", "done", "aborted", "cancelled", "failed", "error"]);
 
 export default function LiveViewPage() {
-  const [tab, setTab] = useState<"live" | "replay">("live");
+  const [tab, setTab] = useState<"live" | "replay" | "obstacles">("live");
   return (
     <div className="min-h-[calc(100vh-88px)] bg-[#f7f8f7]">
       <section className="border-b border-[#e0e3e1] bg-white">
@@ -36,13 +36,13 @@ export default function LiveViewPage() {
           </div>
           <p className="text-[13px] text-[#657078]">What G1 is doing right now – and replay of every walk</p>
           <div className="ml-auto flex overflow-hidden rounded border border-[#c6ccd1] text-[13px] font-bold">
-            {([["live", "Live"], ["replay", "Replay"]] as const).map(([k, l]) => (
+            {([["live", "Live"], ["replay", "Replay"], ["obstacles", "Why did G1 stop?"]] as const).map(([k, l]) => (
               <button key={k} onClick={() => setTab(k)} className={`px-4 py-2 ${tab === k ? "bg-[#009b77] text-white" : "bg-white text-[#36414b]"}`}>{l}</button>
             ))}
           </div>
         </div>
       </section>
-      {tab === "live" ? <Live /> : <Replay />}
+      {tab === "live" ? <Live /> : tab === "replay" ? <Replay /> : <Obstacles />}
     </div>
   );
 }
@@ -272,5 +272,151 @@ function Replay() {
         )}
       </section>
     </div>
+  );
+}
+
+
+// ---------------------------------------------------------------- obstacle diagnosis
+type Eye = { kind: "person" | "object" | "unknown"; label?: string; confidence?: number; photo?: string; error?: string };
+type ObsItem = { id: number; t: string; route: string; kind: string; pose: number[]; turning: boolean; n_hit: number; verdict: string; eye?: Eye };
+const EYE_TEXT: Record<string, string> = { person: "🧍 person", object: "📦 object", unknown: "❔ not recognised" };
+type ObsSummary = { stops: number; by_verdict: Record<string, number>; false_share: number | null; texts: Record<string, string>; items: ObsItem[] };
+type ObsRec = ObsItem & {
+  points: [number, number, number, number][]; path: [number, number][];
+  params: { half_width: number; core: number; min_h: number; max_h: number; ahead: [number, number]; min_points: number };
+};
+const VERDICT_STYLE: Record<string, string> = {
+  real: "bg-[#eaf7f2] text-[#00866a]", own_body: "bg-[#fdf0f0] text-[#a33]", low: "bg-[#fff4e0] text-[#9a5b00]",
+  noise: "bg-[#fdf0f0] text-[#a33]", wall: "bg-[#e8f1fb] text-[#1d5fa8]",
+};
+
+function Obstacles() {
+  const [sum, setSum] = useState<ObsSummary | null>(null);
+  const [sel, setSel] = useState<number | null>(null);
+  const [rec, setRec] = useState<ObsRec | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    getJson<ObsSummary>("/api/activity/obstacles")
+      .then((r) => { setSum(r); setError(null); setSel((s) => s ?? r.items[0]?.id ?? null); })
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  }, []);
+  useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
+  useEffect(() => {
+    if (sel == null) return;
+    getJson<ObsRec>(`/api/activity/obstacles/${sel}`).then(setRec).catch(() => setRec(null));
+  }, [sel]);
+
+  return (
+    <div className="mx-auto grid max-w-[1500px] grid-cols-1 gap-6 px-6 py-6 md:px-10 lg:grid-cols-[380px_1fr]">
+      <section className="h-fit rounded-xl border border-[#d8dde1] bg-white p-4">
+        <h2 className="text-[13px] font-bold uppercase tracking-[0.08em] text-[#36414b]">Stops for obstacles <span className="text-[#8a949c]">({sum?.stops ?? 0})</span></h2>
+        {error && <div className="mt-2 text-[12px] text-[#a33]">{error}</div>}
+        {sum && sum.stops > 0 && (
+          <div className="mt-3 rounded-lg bg-[#f7f8f7] p-3 text-[12px] text-[#36414b]">
+            <div className="text-[20px] font-bold text-[#292f33]">{sum.false_share != null ? `${Math.round(sum.false_share * 100)} %` : "–"} <span className="text-[12px] font-semibold text-[#657078]">probably false stops</span></div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {Object.entries(sum.by_verdict).map(([k, v]) => (
+                <span key={k} className={`rounded px-2 py-0.5 text-[11px] font-bold ${VERDICT_STYLE[k] || ""}`}>{k.replace("_", " ")}: {v}</span>
+              ))}
+            </div>
+          </div>
+        )}
+        {sum?.stops === 0 && <div className="mt-3 text-[12px] text-[#8a949c]">No stops recorded yet. Every stop for an obstacle is saved from now on (after the robot update).</div>}
+        <div className="mt-3 flex max-h-[600px] flex-col gap-1.5 overflow-y-auto">
+          {sum?.items.map((it) => (
+            <button key={it.id} onClick={() => setSel(it.id)}
+              className={`rounded px-3 py-2 text-left ${sel === it.id ? "bg-[#292f33] text-white" : "bg-[#f4f5f4] text-[#36414b] hover:bg-[#eaedeb]"}`}>
+              <div className="flex items-center gap-2 text-[12px] font-bold">
+                <span className="flex-1 truncate">{it.route?.replace(/^goto:/, "→ ") || "walk"}</span>
+                {it.eye && <span className="rounded bg-white/70 px-1.5 text-[10px] text-[#36414b]">{EYE_TEXT[it.eye.kind] ?? it.eye.kind}{it.eye.label && it.eye.kind === "object" ? `: ${it.eye.label}` : ""}</span>}
+                <span className={`rounded px-1.5 text-[10px] uppercase ${VERDICT_STYLE[it.verdict] || ""}`}>{it.verdict.replace("_", " ")}</span>
+              </div>
+              <div className={`text-[11px] ${sel === it.id ? "text-[#c9d1d6]" : "text-[#8a949c]"}`}>{it.t?.slice(5, 16).replace("T", " ")} · {it.n_hit} points{it.turning ? " · while turning" : ""}</div>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-[#d8dde1] bg-white p-4">
+        {!rec ? <div className="py-20 text-center text-[13px] text-[#8a949c]">Choose a stop.</div> : (
+          <>
+            <div className={`rounded px-3 py-2 text-[13px] font-semibold ${VERDICT_STYLE[rec.verdict] || ""}`}>{sum?.texts[rec.verdict] ?? rec.verdict}</div>
+            {rec.eye && (
+              <div className="mt-3 flex flex-wrap items-start gap-4 rounded-lg bg-[#f7f8f7] p-3">
+                {rec.eye.photo ? (
+                  <img src={`${apiBase()}/api/activity/obstacles/photo/${rec.eye.photo}`} alt="What the head camera saw"
+                    className="max-h-[220px] rounded border border-[#d8dde1]" />
+                ) : null}
+                <div className="text-[13px] text-[#36414b]">
+                  <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#657078]">Camera</div>
+                  <div className="mt-1 text-[16px] font-bold">{EYE_TEXT[rec.eye.kind] ?? rec.eye.kind}{rec.eye.label && rec.eye.kind === "object" ? `: ${rec.eye.label}` : ""}</div>
+                  <div className="mt-1 text-[12px] text-[#657078]">
+                    {rec.eye.kind === "person" ? "G1 asked to pass and waited." : rec.eye.kind === "object" ? "G1 walked around it at once." : rec.eye.error ? `No answer: ${rec.eye.error}` : "Nothing recognised – waited, then walked around."}
+                  </div>
+                </div>
+              </div>
+            )}
+            <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
+              <div>
+                <div className="mb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#657078]">From above (G1 at the bottom, walking up)</div>
+                <TopView rec={rec} />
+              </div>
+              <div>
+                <div className="mb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-[#657078]">From the side (height above floor)</div>
+                <SideView rec={rec} />
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-4 text-[11px] text-[#657078]">
+              <span><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#c62828] align-middle" /> counted as blocking</span>
+              <span><span className="inline-block h-2.5 w-2.5 rounded-full bg-[#9aa5ad] align-middle" /> other LiDAR points</span>
+              <span><span className="inline-block h-2 w-4 rounded bg-[#009b77] align-middle opacity-40" /> checked corridor along the path</span>
+              <span>Stop needs ≥ {rec.params.min_points} points, {rec.params.min_h}–{rec.params.max_h} m high, {rec.params.ahead[0]}–{rec.params.ahead[1]} m ahead</span>
+            </div>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
+const S = 220; // px per metre
+
+function TopView({ rec }: { rec: ObsRec }) {
+  const W = 2.4 * S, H = 1.9 * S;
+  const X = (side: number) => W / 2 - side * S;      // left of G1 = left on screen
+  const Y = (fwd: number) => H - 0.1 * S - fwd * S;
+  const path = rec.path.length ? rec.path : [[0, 0], [1.5, 0]];
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-lg bg-[#f7f8f7]">
+      {[0.5, 1.0, 1.5].map((r) => <text key={r} x={W / 2 + 4} y={Y(r) - 2} fontSize={11} fill="#8a949c">{r} m</text>)}
+      {[0.5, 1.0, 1.5].map((r) => <line key={`l${r}`} x1={0} x2={W} y1={Y(r)} y2={Y(r)} stroke="#e0e3e1" />)}
+      <polyline points={path.map(([f, s]) => `${X(s)},${Y(f)}`).join(" ")} fill="none" stroke="#009b77" strokeOpacity={0.25}
+        strokeWidth={rec.params.half_width * 2 * S} strokeLinejoin="round" strokeLinecap="round" />
+      <rect x={X(rec.params.core)} y={Y(rec.params.ahead[1])} width={rec.params.core * 2 * S} height={(rec.params.ahead[1] - rec.params.ahead[0]) * S}
+        fill="none" stroke="#009b77" strokeDasharray="4 3" />
+      {rec.points.filter((p) => p[3] === 0).map((p, i) => <circle key={`o${i}`} cx={X(p[1])} cy={Y(p[0])} r={2.5} fill="#9aa5ad" />)}
+      {rec.points.filter((p) => p[3] === 1).map((p, i) => <circle key={`h${i}`} cx={X(p[1])} cy={Y(p[0])} r={3.5} fill="#c62828" />)}
+      <rect x={X(0.23)} y={Y(0.1)} width={0.46 * S} height={0.2 * S} rx={8} fill="#36414b" />
+      <text x={W / 2} y={Y(-0.04)} fontSize={11} fill="#fff" textAnchor="middle">G1</text>
+    </svg>
+  );
+}
+
+function SideView({ rec }: { rec: ObsRec }) {
+  const W = 2.0 * S, H = 1.9 * S;
+  const X = (fwd: number) => 0.15 * S + fwd * S;
+  const Y = (h: number) => H - 0.05 * S - h * S * 0.9;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-lg bg-[#f7f8f7]">
+      <line x1={0} x2={W} y1={Y(0)} y2={Y(0)} stroke="#36414b" />
+      <rect x={X(rec.params.ahead[0])} y={Y(rec.params.max_h)} width={(rec.params.ahead[1] - rec.params.ahead[0]) * S}
+        height={(rec.params.max_h - rec.params.min_h) * S * 0.9} fill="#009b77" fillOpacity={0.08} stroke="#009b77" strokeDasharray="4 3" />
+      {[0.5, 1.0, 1.5].map((h) => <text key={h} x={4} y={Y(h) + 4} fontSize={11} fill="#8a949c">{h} m</text>)}
+      {rec.points.filter((p) => p[3] === 0 && p[0] > -0.3).map((p, i) => <circle key={`o${i}`} cx={X(p[0])} cy={Y(p[2])} r={2.5} fill="#9aa5ad" />)}
+      {rec.points.filter((p) => p[3] === 1).map((p, i) => <circle key={`h${i}`} cx={X(p[0])} cy={Y(p[2])} r={3.5} fill="#c62828" />)}
+      <rect x={X(-0.12)} y={Y(1.32)} width={0.24 * S} height={1.32 * S * 0.9} rx={10} fill="#36414b" />
+      <text x={X(0)} y={Y(0.7)} fontSize={11} fill="#fff" textAnchor="middle">G1</text>
+    </svg>
   );
 }

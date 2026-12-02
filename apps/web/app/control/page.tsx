@@ -137,7 +137,7 @@ export default function ControlPage() {
       </h1>
 
       <p style={{ marginTop: 8, color: "#94a3b8" }}>
-        Physical Unitree G1 EDU — G1 Studio
+        Physical Unitree G1 EDU — Robo Studio
       </p>
 
       <section

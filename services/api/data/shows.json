@@ -29,6 +29,12 @@
     "text_de": "Danke für Ihren Besuch. Einen schönen Tag noch!"
    }
   ],
-  "updated": "2026-11-25T12:29:16"
+  "repeat": 1,
+  "schedule": {
+   "enabled": false,
+   "times": [],
+   "days": []
+  },
+  "updated": "2026-12-02T17:04:50"
  }
 ]

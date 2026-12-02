@@ -21,8 +21,10 @@ def _pin(pin: str) -> None:
 
 
 def _autonomy_snapshot():
+    from app.services import walkmode_service
     b, w = brain_service.get(), health_service.get()
     return {"brain": b.snapshot() if b else None, "health": w.snapshot() if w else None,
+            "walkmode": walkmode_service.get().snapshot(),
             "settings": brain_service.load_settings(), "service_control": system_control.status()}
 
 
@@ -41,6 +43,7 @@ class SettingsBody(BaseModel):
     stop_on_position_lost: bool | None = None
     voice_commands: bool | None = None
     walk_engine: Literal["classic", "nav2"] | None = None
+    auto_walking_mode: bool | None = None
 
 
 @router.put("/settings")
@@ -63,6 +66,11 @@ async def stop_all():
     if b is None:
         raise HTTPException(503, "brain not running")
     await run_in_threadpool(b.hw.stop_all)
+    try:                                             # every other connected robot too (Robots module)
+        from app.services import robots_service
+        await run_in_threadpool(robots_service.get().stop_all)
+    except Exception:
+        pass
     b._act("Stopped from Studio")
     return b.snapshot()
 
@@ -120,3 +128,11 @@ async def nav2_dry_run(body: DryBody):
     if code >= 400:
         raise HTTPException(code, (data or {}).get("detail", "Nav2 bridge refused"))
     return data
+
+
+@router.post("/walkmode/retry")
+async def walkmode_retry():
+    """After a failed automatic start: try again (G1 was put back on HOME). Starts no motion."""
+    from app.services import walkmode_service
+    walkmode_service.get().retry()
+    return walkmode_service.get().snapshot()

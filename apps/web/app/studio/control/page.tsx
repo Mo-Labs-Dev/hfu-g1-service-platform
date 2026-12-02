@@ -1030,7 +1030,7 @@ export default function RobotControlPage() {
 
         <header>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#7b8687]">
-            G1 Studio / Robot Operations
+            Robo Studio / Robot Operations
           </p>
 
           <h1 className="mt-2 text-3xl font-bold">

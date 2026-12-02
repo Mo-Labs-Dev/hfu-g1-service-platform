@@ -33,6 +33,7 @@ DEFAULT = {
     "voice_commands": True,
     "home_radius_m": 0.6,
     "walk_engine": "classic",          # "classic" (own A* guide) or "nav2"
+    "auto_walking_mode": True,         # start LiDAR/FAST-LIO/guide by itself when G1 stands still on HOME
 }
 ACTIVE_WALK = ("starting", "planning", "recovering", "walking", "guiding", "blocked", "returning", "turning", "aligning",
                "replanning", "waiting", "speaking", "arrived")
@@ -56,7 +57,8 @@ def load_settings() -> dict:
 def save_settings(change: dict) -> dict:
     with _lock:
         s = load_settings()
-        for k in ("enabled", "auto_restart", "go_home_on_critical_battery", "stop_on_position_lost", "voice_commands"):
+        for k in ("enabled", "auto_restart", "go_home_on_critical_battery", "stop_on_position_lost", "voice_commands",
+                  "auto_walking_mode"):
             if change.get(k) is not None:
                 s[k] = bool(change[k])
         if change.get("walk_engine") is not None:
@@ -403,4 +405,9 @@ async def run_forever() -> None:
                 await run_in_threadpool(brain.tick)
         except Exception as exc:
             print(f"[brain] tick failed: {exc}")
+        try:                                           # automatic walking mode (walkmode_service)
+            from app.services import walkmode_service
+            await run_in_threadpool(walkmode_service.get().tick)
+        except Exception as exc:
+            print(f"[walkmode] tick failed: {exc}")
         await asyncio.sleep(1.0)

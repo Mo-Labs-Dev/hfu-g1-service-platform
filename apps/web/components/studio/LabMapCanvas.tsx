@@ -42,6 +42,15 @@ export type MapRoute = {
 
 export type Pose = { x: number; y: number; yaw: number };
 
+export type NogoZone = {
+  id: string;
+  name: string;
+  kind: "area" | "line";
+  points: [number, number][];
+  enabled: boolean;
+  width?: number;
+};
+
 export const ROUTE_COLORS = ["#009b77", "#2f6fdb", "#d97706", "#9333ea", "#db2777", "#0891b2"];
 
 type Props = {
@@ -61,6 +70,9 @@ type Props = {
   overlayCircles?: { x: number; y: number; r: number; color: string; label?: string }[];
   simPose?: Pose | null;
   onMapClick?: (p: { x: number; y: number }) => void;
+  zones?: NogoZone[];
+  selectedZone?: string | null;
+  draftZone?: { kind: "area" | "line"; points: [number, number][] } | null;
 };
 
 export default function LabMapCanvas(props: Props) {
@@ -160,6 +172,62 @@ export default function LabMapCanvas(props: Props) {
     ctx.fillRect(16, size.h - 22, mPx * 2, 4);
     ctx.font = "11px Arial";
     ctx.fillText("2 m", 16, size.h - 28);
+
+    // no-go zones (under everything else, so routes and G1 stay readable)
+    const drawZone = (z: { kind: "area" | "line"; points: [number, number][]; enabled?: boolean; width?: number; name?: string }, mode: "saved" | "selected" | "draft") => {
+      if (!z.points.length) return;
+      const off = z.enabled === false;
+      const red = off ? "#8a949c" : "#c62828";
+      ctx.setLineDash(off || mode === "draft" ? [7, 5] : []);
+      ctx.beginPath();
+      z.points.forEach(([x, y], k) => {
+        const s = w2s(x, y);
+        if (k === 0) ctx.moveTo(s.sx, s.sy);
+        else ctx.lineTo(s.sx, s.sy);
+      });
+      if (z.kind === "area") {
+        if (z.points.length > 2) ctx.closePath();
+        ctx.fillStyle = off ? "rgba(138,148,156,0.12)" : mode === "selected" ? "rgba(198,40,40,0.34)" : "rgba(198,40,40,0.2)";
+        if (z.points.length > 2) ctx.fill();
+        ctx.strokeStyle = red;
+        ctx.lineWidth = mode === "selected" ? 3 : 2;
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = off ? "rgba(138,148,156,0.7)" : "rgba(198,40,40,0.75)";
+        ctx.lineCap = "round";
+        ctx.lineWidth = Math.max(mode === "selected" ? 6 : 4, (z.width ?? 0.2) * mPx);
+        ctx.stroke();
+        ctx.lineCap = "butt";
+      }
+      ctx.setLineDash([]);
+      if (mode === "draft") {
+        z.points.forEach(([x, y]) => {
+          const s = w2s(x, y);
+          ctx.fillStyle = "#c62828";
+          ctx.beginPath();
+          ctx.arc(s.sx, s.sy, 4, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+      if (z.name && showLabels) {
+        const cx = z.points.reduce((a, p) => a + p[0], 0) / z.points.length;
+        const cy = z.points.reduce((a, p) => a + p[1], 0) / z.points.length;
+        const s = w2s(cx, cy);
+        ctx.font = "bold 11px Arial";
+        const label = `⛔ ${z.name}`;
+        const tw = ctx.measureText(label).width;
+        ctx.fillStyle = "rgba(255,255,255,0.9)";
+        ctx.fillRect(s.sx - tw / 2 - 4, s.sy - 8, tw + 8, 16);
+        ctx.fillStyle = red;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, s.sx, s.sy);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+      }
+    };
+    (props.zones || []).forEach((z) => drawZone(z, props.selectedZone === z.id ? "selected" : "saved"));
+    if (props.draftZone) drawZone(props.draftZone, "draft");
 
     // routes
     routes.forEach((r, i) => {
@@ -337,7 +405,7 @@ export default function LabMapCanvas(props: Props) {
       ctx.font = "bold 12px Arial";
       ctx.fillText("G1", s.sx + r + 6, s.sy - r);
     }
-  }, [view, size, imgLoaded, routes, visible, home, live, showLabels, draftHome, info, screen, toPx, props.selectedStop, props.blockedSpots, props.overlayPaths, props.overlayCircles, props.simPose]);
+  }, [view, size, imgLoaded, routes, visible, home, live, showLabels, draftHome, info, screen, toPx, props.selectedStop, props.blockedSpots, props.overlayPaths, props.overlayCircles, props.simPose, props.zones, props.selectedZone, props.draftZone]);
 
   // ------------------------------------------------------------ interaction
   function eventToWorld(e: React.MouseEvent) {

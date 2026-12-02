@@ -250,7 +250,7 @@ export default function VisionPage() {
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              HFU · IPSE · G1 Studio
+              HFU · IPSE · Robo Studio
             </p>
 
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">

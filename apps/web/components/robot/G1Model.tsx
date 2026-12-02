@@ -2,7 +2,7 @@
 
 import { Canvas, useFrame } from "@react-three/fiber";
 import { ContactShadows, useGLTF } from "@react-three/drei";
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 
 function Robot() {
@@ -95,7 +95,32 @@ function BlueGroundGlow() {
   );
 }
 
+/** true when this browser/window can do WebGL (app windows on the Thor sometimes run without GPU). */
+function webglAvailable(): boolean {
+  try {
+    const c = document.createElement("canvas");
+    const gl = c.getContext("webgl2") || c.getContext("webgl") || c.getContext("experimental-webgl");
+    if (gl && "getExtension" in gl) (gl as WebGLRenderingContext).getExtension("WEBGL_lose_context")?.loseContext();
+    return !!gl;
+  } catch {
+    return false;
+  }
+}
+
 export default function G1Model() {
+  const [gl, setGl] = useState<boolean | null>(null);
+  useEffect(() => setGl(webglAvailable()), []);
+
+  if (gl === null) return <div className="h-full w-full" />;
+  if (!gl) {
+    // no 3D in this window: show the robot picture instead of crashing the start page
+    return (
+      <div className="flex h-full w-full items-center justify-center">
+        <img src="/g1-robot.png" alt="Unitree G1" className="max-h-[80%] max-w-[80%] object-contain" />
+      </div>
+    );
+  }
+
   return (
     <div className="h-full w-full">
       <Canvas

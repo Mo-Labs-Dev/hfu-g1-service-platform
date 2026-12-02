@@ -9,6 +9,14 @@ Blocks (steps):
   point    point at the object / target A / target B on the table (camera-guided arm)
   wait     pause N seconds
   pause    wait until the operator presses "Continue" (e.g. "let visitors ask questions")
+  home     walk back to HOME (Lab Map)
+  goto     walk to any point on the map (x, y), no saved destination needed
+  battery  check the battery: below N % G1 walks home and the mission ends there
+
+Missions = shows with
+  repeat    run the steps N times (0 = until Stop), e.g. a patrol or an open-house loop
+  schedule  start automatically on chosen days at chosen times (only when the G1 brain allows motion)
+  target    "robot" (G1) or "sim" (the Simulated robot on the Lab Map - test a mission without G1)
 
 Run modes: "auto" (step after step) or "step" (operator presses Continue after every step).
 Safety: every motion step runs the same preflight as Robot Show / guide (E-stop, walking mode,
@@ -20,6 +28,7 @@ Shows: data/shows.json. Every run: data/show_runs.jsonl (Evaluation).
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import threading
@@ -32,9 +41,10 @@ RUNS_FILE = os.path.expanduser(os.getenv("G1_SHOW_RUNS_FILE", os.path.join(_DATA
 
 GESTURES = ("high_wave", "face_wave", "clap", "heart", "two_hand_kiss")
 TARGETS = ("object", "target_a", "target_b")
-TYPES = ("say", "ask", "gesture", "walk", "point", "wait", "pause")
-MOTION = ("gesture", "walk", "point")
+TYPES = ("say", "ask", "gesture", "walk", "point", "wait", "pause", "home", "goto", "battery")
+MOTION = ("gesture", "walk", "point", "home", "goto")
 MAX_SHOWS, MAX_STEPS, TEXT_MAX = 50, 40, 400
+MAX_REPEAT, MAX_TIMES = 50, 6
 
 
 # ---------------------------------------------------------------- storage
@@ -74,7 +84,37 @@ def clean_step(s: dict) -> dict:
         out["seconds"] = round(sec, 1)
     elif t == "pause":
         out["text"] = _txt(s.get("text"), 120) or "Continue when ready"
+    elif t == "goto":
+        try:
+            x, y = float(s.get("x")), float(s.get("y"))
+        except (TypeError, ValueError):
+            raise ValueError("'goto' needs x and y (map metres)")
+        if not (math.isfinite(x) and math.isfinite(y)) or abs(x) > 500 or abs(y) > 500:
+            raise ValueError("'goto' point is outside the map")
+        out["x"], out["y"] = round(x, 2), round(y, 2)
+        out["name"] = _txt(s.get("name"), 40)
+    elif t == "battery":
+        try:
+            mn = int(float(s.get("min", 30)))
+        except (TypeError, ValueError):
+            raise ValueError("'battery' needs a minimum %")
+        if not 5 <= mn <= 95:
+            raise ValueError("'battery' minimum must be 5 - 95 %")
+        out["min"] = mn
     return out
+
+
+def clean_schedule(sc) -> dict:
+    sc = sc if isinstance(sc, dict) else {}
+    times = []
+    for t in (sc.get("times") or [])[:MAX_TIMES]:
+        m = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", str(t).strip())
+        if not m:
+            raise ValueError(f"schedule time '{t}' must be HH:MM")
+        times.append(f"{int(m.group(1)):02d}:{m.group(2)}")
+    days = sorted({int(d) for d in (sc.get("days") or []) if str(d).isdigit() and 0 <= int(d) <= 6})
+    enabled = bool(sc.get("enabled")) and bool(times) and bool(days)
+    return {"enabled": enabled, "times": sorted(set(times)), "days": days}
 
 
 def clean_show(sh: dict) -> dict:
@@ -87,9 +127,21 @@ def clean_show(sh: dict) -> dict:
     if len(steps) > MAX_STEPS:
         raise ValueError(f"Max {MAX_STEPS} steps per show")
     sid = re.sub(r"[^a-z0-9_-]", "", str(sh.get("id", "")).lower())[:40] or uuid.uuid4().hex[:10]
+    try:
+        repeat = int(sh.get("repeat", 1))
+    except (TypeError, ValueError):
+        raise ValueError("repeat must be a number")
+    if not 0 <= repeat <= MAX_REPEAT:
+        raise ValueError(f"repeat must be 0 (until Stop) - {MAX_REPEAT}")
+    clean = [clean_step(s) for s in steps]
+    schedule = clean_schedule(sh.get("schedule"))
+    if repeat == 0 and schedule["enabled"]:
+        raise ValueError("A scheduled mission needs a fixed number of rounds (not 'until Stop')")
+    if repeat == 0 and any(s["type"] == "pause" for s in clean):
+        pass                                            # fine: the operator is there anyway
     return {"id": sid, "title": title, "lang": sh.get("lang") if sh.get("lang") in ("en", "de") else "en",
-            "description": _txt(sh.get("description"), 200), "steps": [clean_step(s) for s in steps],
-            "updated": time.strftime("%Y-%m-%dT%H:%M:%S")}
+            "description": _txt(sh.get("description"), 200), "steps": clean, "repeat": repeat,
+            "schedule": schedule, "updated": time.strftime("%Y-%m-%dT%H:%M:%S")}
 
 
 EXAMPLE = {
@@ -169,12 +221,28 @@ def step_label(s: dict, lang: str = "en") -> str:
         return "Point at " + s["target"].replace("_", " ")
     if t == "wait":
         return f"Wait {s['seconds']:g} s"
+    if t == "home":
+        return "Walk home"
+    if t == "goto":
+        return "Walk to " + (s.get("name") or f"point ({s['x']:.1f}, {s['y']:.1f})")
+    if t == "battery":
+        return f"Battery check (home below {s['min']} %)"
     return "Pause: " + s.get("text", "")
 
 
 # ---------------------------------------------------------------- runner
 class Stopped(Exception):
     pass
+
+
+class EndMission(Exception):
+    """A step ended the mission on purpose (battery low -> went home). Not a failure."""
+
+
+class _Failed(Exception):
+    def __init__(self, step: int, why: str):
+        super().__init__(why)
+        self.step, self.why = step, why
 
 
 class ShowRunner:
@@ -184,6 +252,7 @@ class ShowRunner:
 
     def __init__(self, hw, on_change=None, runs_file: str | None = None, sleep=time.sleep, clock=time.monotonic):
         self.hw, self.on_change = hw, on_change or (lambda s: None)
+        self.robot_hw = hw
         self.runs_file = runs_file or RUNS_FILE
         self.sleep, self.clock = sleep, clock
         self._lock = threading.Lock()
@@ -191,7 +260,8 @@ class ShowRunner:
         self._continue = threading.Event()
         self._thread: threading.Thread | None = None
         self.state = {"state": "idle", "show": None, "title": "", "step": -1, "steps": 0, "label": "",
-                      "message": "", "mode": "auto", "lang": "en", "log": [], "labels": []}
+                      "message": "", "mode": "auto", "lang": "en", "log": [], "labels": [],
+                      "round": 1, "rounds": 1, "target": "robot", "trigger": "operator"}
 
     def snapshot(self) -> dict:
         with self._lock:
@@ -210,9 +280,10 @@ class ShowRunner:
         return self.state["state"] in ("running", "waiting")
 
     def start(self, show: dict, mode: str = "auto", lang: str | None = None, start_at: int = 0,
-              background: bool = True) -> dict:
+              background: bool = True, hw=None, target: str = "robot", trigger: str = "operator") -> dict:
         if self.busy:
             raise RuntimeError("A show is already running - stop it first")
+        self.hw = hw or self.robot_hw
         lang = lang if lang in ("en", "de") else show.get("lang", "en")
         steps = show["steps"]
         if not 0 <= start_at < len(steps):
@@ -221,7 +292,9 @@ class ShowRunner:
         self._continue.clear()
         self._set(state="running", show=show["id"], title=show["title"], step=start_at, steps=len(steps),
                   label="", message="", mode="step" if mode == "step" else "auto", lang=lang, log=[],
-                  labels=[step_label(s, lang) for s in steps], started=time.strftime("%Y-%m-%dT%H:%M:%S"))
+                  labels=[step_label(s, lang) for s in steps], started=time.strftime("%Y-%m-%dT%H:%M:%S"),
+                  round=1, rounds=int(show.get("repeat", 1)), target="sim" if target == "sim" else "robot",
+                  trigger=trigger)
         if background:
             self._thread = threading.Thread(target=self._run, args=(show, lang, start_at), daemon=True)
             self._thread.start()
@@ -294,43 +367,73 @@ class ShowRunner:
         if t == "pause":
             self._wait_operator(s.get("text") or "Continue when ready")
             return "done"
+        if t == "home":
+            return self.hw.home(lang, self._should_stop)
+        if t == "goto":
+            return self.hw.goto_point(s["x"], s["y"], s.get("name") or "", lang, self._should_stop)
+        if t == "battery":
+            level = self.hw.battery()
+            if level is None:
+                self._set(message="Battery level unknown - check skipped")
+                return "done"
+            if level >= s["min"]:
+                self._set(message=f"Battery {level:.0f} % - OK")
+                return "done"
+            ok, why = self.hw.preflight("walk")
+            res = self.hw.home(lang, self._should_stop) if ok else f"not safe to move: {why}"
+            if res == "stopped":
+                raise Stopped()
+            raise EndMission(f"Battery {level:.0f} % < {s['min']} % - " +
+                             ("G1 walked home, mission ended." if res == "done" else f"could not walk home ({res})."))
         return f"unknown step {t}"
 
     def _run(self, show: dict, lang: str, start_at: int) -> None:
         t0, steps, result, failed = self.clock(), show["steps"], "done", None
-        i = start_at
+        rounds = int(show.get("repeat", 1))          # 0 = until Stop
+        i, rnd, first = start_at, 1, start_at
         try:
-            for i in range(start_at, len(steps)):
-                s = steps[i]
-                label = step_label(s, lang)
-                self._set(step=i, label=label, message="")
-                ts = self.clock()
-                try:
-                    res = self._do(s, lang)
-                except Stopped:
-                    raise
-                except Exception as exc:
-                    res = f"error: {exc}"
-                if self._stop.is_set():
-                    raise Stopped()
-                entry = {"i": i, "type": s["type"], "label": label, "result": "done" if res == "done" else "failed",
-                         "seconds": round(self.clock() - ts, 1), "message": "" if res == "done" else res}
-                self._set(log=self.state["log"] + [entry])
-                if res != "done":
-                    result, failed = "failed", i
-                    self._set(state="failed", message=f"Step {i + 1} failed: {res}")
+            while True:
+                for i in range(first, len(steps)):
+                    s = steps[i]
+                    label = step_label(s, lang)
+                    self._set(step=i, label=label, message="")
+                    ts = self.clock()
                     try:
-                        self.hw.stop_motion()
-                    except Exception:
-                        pass
+                        res = self._do(s, lang)
+                    except (Stopped, EndMission):
+                        raise
+                    except Exception as exc:
+                        res = f"error: {exc}"
+                    if self._stop.is_set():
+                        raise Stopped()
+                    entry = {"i": i, "type": s["type"], "label": label, "result": "done" if res == "done" else "failed",
+                             "seconds": round(self.clock() - ts, 1), "message": "" if res == "done" else res,
+                             "round": rnd}
+                    self._set(log=self.state["log"] + [entry])
+                    if res != "done":
+                        raise _Failed(i, res)
+                    last = i == len(steps) - 1 and (rounds != 0 and rnd >= rounds)
+                    if self.state["mode"] == "step" and not last and s["type"] != "pause":
+                        nxt = steps[i + 1] if i < len(steps) - 1 else steps[0]
+                        self._wait_operator(f"Step {i + 1} done - continue with: {step_label(nxt, lang)}")
+                if rounds != 0 and rnd >= rounds:
                     break
-                if self.state["mode"] == "step" and i < len(steps) - 1 and s["type"] != "pause":
-                    self._wait_operator(f"Step {i + 1} done - continue with: {step_label(steps[i + 1], lang)}")
-            else:
-                self._set(state="done", label="", message="Show finished")
+                rnd, first = rnd + 1, 0
+                self._set(round=rnd, log=[], message=f"Round {rnd}" + (f" of {rounds}" if rounds else ""))
+            self._set(state="done", label="", message="Show finished" if rounds == 1 else f"Finished {rnd} rounds")
+        except _Failed as f:
+            result, failed = "failed", f.step
+            self._set(state="failed", message=f"Step {f.step + 1} failed: {f.why}")
+            try:
+                self.hw.stop_motion()
+            except Exception:
+                pass
+        except EndMission as e:
+            result = "ended"
+            self._set(state="done", label="", message=str(e))
         except Stopped:
             result = "stopped"
-            self._set(state="stopped", message=f"Stopped at step {i + 1}")
+            self._set(state="stopped", message=f"Stopped at step {i + 1}" + (f" (round {rnd})" if rnd > 1 else ""))
         except Exception as exc:                                    # never leave it "running"
             result, failed = "failed", i
             self._set(state="failed", message=str(exc))
@@ -341,7 +444,9 @@ class ShowRunner:
         rec = {"started": st.get("started"), "show": show["id"], "title": show["title"], "lang": lang,
                "mode": st["mode"], "result": result, "duration_s": round(self.clock() - t0, 1),
                "steps_total": len(show["steps"]), "steps_done": sum(1 for e in st["log"] if e["result"] == "done"),
-               "failed_step": failed, "message": st["message"], "log": st["log"]}
+               "failed_step": failed, "message": st["message"], "log": st["log"],
+               "rounds_done": st.get("round", 1) if result in ("done", "ended") else max(0, st.get("round", 1) - 1),
+               "target": st.get("target", "robot"), "trigger": st.get("trigger", "operator")}
         try:
             os.makedirs(os.path.dirname(self.runs_file), exist_ok=True)
             with open(self.runs_file, "a") as f:
@@ -433,13 +538,37 @@ class RobotHw:
         return "done"
 
     def walk(self, destination: str, lang: str, should_stop) -> str:
-        from app.services import destinations_service as dest, robot_hub
+        from app.services import destinations_service as dest
         try:
             d = dest.get(destination)
         except KeyError:
             return f"unknown destination '{destination}'"
         payload = {k: d.get(k) for k in ("x", "y", "yaw", "name", "title_en", "title_de", "arrival_en", "arrival_de")}
-        payload["lang"] = lang
+        return self._guide(payload, lang, should_stop)
+
+    def home(self, lang: str, should_stop) -> str:
+        h = _home_pose()
+        if not h:
+            return "HOME is not set on the Lab Map"
+        return self._guide({**h, "name": "home", "title_en": "my place", "title_de": "meinen Platz",
+                            "arrival_en": "I'm back at my place.", "arrival_de": "Ich bin wieder an meinem Platz."},
+                           lang, should_stop)
+
+    def goto_point(self, x: float, y: float, name: str, lang: str, should_stop) -> str:
+        label = name or "this point"
+        return self._guide({"x": x, "y": y, "yaw": None, "name": "point", "title_en": label, "title_de": name or "diesen Punkt"},
+                           lang, should_stop)
+
+    def battery(self):
+        try:
+            from app.services.battery_watch import watch
+            return float(watch.soc) if watch.soc is not None else None
+        except Exception:
+            return None
+
+    def _guide(self, payload: dict, lang: str, should_stop) -> str:
+        from app.services import robot_hub
+        payload = dict(payload, lang=lang)
         code, body = robot_hub.guide_goto(payload)
         if code >= 400:
             return f"could not start walking: {(body or {}).get('detail', code)}"
@@ -497,6 +626,211 @@ class RobotHw:
                 fn()
             except Exception:
                 pass
+
+
+def _home_pose():
+    try:
+        from app.services.lab_map_service import lab_map
+        h = lab_map.alignment().get("home")
+        return {"x": float(h["x"]), "y": float(h["y"]), "yaw": float(h.get("yaw") or 0)} if h else None
+    except Exception:
+        return None
+
+
+class SimHw:
+    """Runs a mission on the Simulated robot (Studio -> Robots): it drives on the Lab Map in straight lines,
+    talks into its log, gestures/points take 2 s. Checks order, timing and destinations - not the path."""
+
+    def __init__(self, adapter=None, home=_home_pose, sleep=time.sleep, clock=time.monotonic, timeout=240.0):
+        self._adapter, self.home_pose, self.sleep, self.clock, self.timeout = adapter, home, sleep, clock, timeout
+
+    @property
+    def a(self):
+        if self._adapter is None:
+            from app.services import robots_service
+            try:
+                self._adapter = robots_service.get().adapter("sim")
+            except Exception:
+                raise RuntimeError("The Simulated robot is missing - add it again on the Robots page")
+        return self._adapter
+
+    def preflight(self, kind: str = "any"):
+        st = self.a.status()
+        return (True, "") if st.get("online") else (False, "simulated robot offline")
+
+    def say(self, text: str, lang: str) -> float:
+        self.a.speak(text, lang)
+        return min(8.0, 0.06 * len(text) + 1.0)
+
+    def ask(self, question: str, lang: str):
+        answer = f"(simulation) G1 would answer: {question}"
+        self.a.speak(answer, lang)
+        return answer, 2.0
+
+    def _pause(self, seconds: float, should_stop) -> str:
+        end = self.clock() + seconds
+        while self.clock() < end:
+            if should_stop():
+                return "stopped"
+            self.sleep(0.1)
+        return "done"
+
+    def gesture(self, name: str, should_stop) -> str:
+        self.a.speak(f"[gesture: {name.replace('_', ' ')}]")
+        return self._pause(2.0, should_stop)
+
+    def point(self, target: str, lang: str, should_stop) -> str:
+        self.a.speak(f"[points at {target.replace('_', ' ')}]")
+        return self._pause(2.0, should_stop)
+
+    def _drive(self, x: float, y: float, name: str, should_stop) -> str:
+        try:
+            from app.services import nogo_service
+            zones = nogo_service.load()["zones"]
+            hit = next((z for z in zones if nogo_service.zone_hits(z, x, y)), None)
+            if hit:
+                return f"destination is inside the no-go zone '{hit['name']}'"
+        except Exception:
+            pass
+        try:
+            self.a.goto(x, y, None, name or "point")
+        except Exception as exc:
+            return f"could not start: {exc}"
+        end = self.clock() + self.timeout
+        self.sleep(0.2)
+        while self.clock() < end:
+            if should_stop():
+                self.a.stop()
+                return "stopped"
+            st = self.a.status()
+            p = st.get("pose") or {}
+            if not st.get("busy") and p and math.hypot(p.get("x", 0) - x, p.get("y", 0) - y) < 0.3:
+                return "done"
+            if not st.get("busy") and st.get("mode") not in (None, "stand"):
+                return f"simulated robot is in posture '{st.get('mode')}' - make it stand"
+            self.sleep(0.2)
+        self.a.stop()
+        return "simulated walk timed out"
+
+    def walk(self, destination: str, lang: str, should_stop) -> str:
+        from app.services import destinations_service as dest
+        try:
+            d = dest.get(destination)
+        except KeyError:
+            return f"unknown destination '{destination}'"
+        return self._drive(float(d["x"]), float(d["y"]), destination, should_stop)
+
+    def home(self, lang: str, should_stop) -> str:
+        h = self.home_pose()
+        if not h:
+            return "HOME is not set on the Lab Map"
+        return self._drive(h["x"], h["y"], "home", should_stop)
+
+    def goto_point(self, x: float, y: float, name: str, lang: str, should_stop) -> str:
+        return self._drive(x, y, name or "point", should_stop)
+
+    def battery(self):
+        b = self.a.status().get("battery")
+        return float(b) if b is not None else None
+
+    def stop_motion(self) -> None:
+        try:
+            self.a.stop()
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------- schedule
+class Scheduler:
+    """Starts missions with an enabled schedule at their times (once per minute slot). A start is skipped -
+    and written to the activity feed - when something else runs or the G1 brain does not allow motion."""
+
+    def __init__(self, get_runner, load=load_shows, now=time.localtime, notify=None):
+        self.get_runner, self.load, self.now = get_runner, load, now
+        self.notify = notify or (lambda text, detail, level: None)
+        self.fired: set[tuple] = set()
+
+    def due(self, t=None) -> list[dict]:
+        t = t or self.now()
+        hhmm, day = f"{t.tm_hour:02d}:{t.tm_min:02d}", t.tm_wday
+        out = []
+        for sh in self.load():
+            sc = sh.get("schedule") or {}
+            if sc.get("enabled") and day in sc.get("days", []) and hhmm in sc.get("times", []):
+                key = (sh["id"], t.tm_year, t.tm_yday, hhmm)
+                if key not in self.fired:
+                    self.fired.add(key)
+                    out.append(sh)
+        if len(self.fired) > 500:
+            self.fired = set(list(self.fired)[-100:])
+        return out
+
+    def tick(self, t=None) -> list[str]:
+        started = []
+        for sh in self.due(t):
+            r = self.get_runner()
+            if r is None:
+                continue
+            if r.busy:
+                self.notify(f"Scheduled mission skipped: {sh['title']}", "another show/mission is running", "warn")
+                continue
+            if any(s["type"] in MOTION for s in sh["steps"]):
+                ok, why = r.robot_hw.preflight("walk")
+                if not ok:
+                    self.notify(f"Scheduled mission skipped: {sh['title']}", f"not safe to move: {why}", "warn")
+                    continue
+            try:
+                r.start(sh, "auto", None, 0, trigger="schedule")
+                started.append(sh["id"])
+                self.notify(f"Scheduled mission started: {sh['title']}", "", "info")
+            except Exception as exc:
+                self.notify(f"Scheduled mission failed to start: {sh['title']}", str(exc), "warn")
+        return started
+
+
+def next_runs(shows: list[dict], t=None, limit: int = 5) -> list[dict]:
+    """Upcoming scheduled starts in the next 7 days (for the Studio page)."""
+    t = t or time.localtime()
+    base = time.mktime(t)
+    out = []
+    for sh in shows:
+        sc = sh.get("schedule") or {}
+        if not sc.get("enabled"):
+            continue
+        for k in range(8):
+            day = time.localtime(base + k * 86400)
+            if day.tm_wday not in sc.get("days", []):
+                continue
+            for hhmm in sc.get("times", []):
+                h, m = map(int, hhmm.split(":"))
+                when = time.mktime((day.tm_year, day.tm_mon, day.tm_mday, h, m, 0, 0, 0, -1))
+                if when > base:
+                    out.append({"show": sh["id"], "title": sh["title"], "at": time.strftime("%a %d.%m. %H:%M", time.localtime(when)),
+                                "ts": when})
+    return sorted(out, key=lambda r: r["ts"])[:limit]
+
+
+scheduler: Scheduler | None = None
+
+
+async def run_scheduler() -> None:
+    import asyncio
+    global scheduler
+
+    def notify(text, detail, level):
+        try:
+            from app.services import activity_service as act
+            act.add_event("show", text, detail, level)
+        except Exception:
+            pass
+
+    scheduler = Scheduler(lambda: runner, notify=notify)
+    while True:
+        try:
+            await asyncio.to_thread(scheduler.tick)
+        except Exception as exc:
+            print(f"[missions] scheduler error: {exc}")
+        await asyncio.sleep(15)
 
 
 runner: ShowRunner | None = None

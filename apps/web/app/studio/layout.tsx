@@ -1,4 +1,5 @@
 import StudioHeader from "@/components/layout/StudioHeader";
+import AuthGate from "@/components/auth/AuthGate";
 
 export default function StudioLayout({
   children,
@@ -7,13 +8,7 @@ export default function StudioLayout({
 }>) {
   return (
     <div className="min-h-screen bg-white">
-
-      <StudioHeader />
-
-      <main>
-        {children}
-      </main>
-
+      <AuthGate header={<StudioHeader />}>{children}</AuthGate>
     </div>
   );
 }
