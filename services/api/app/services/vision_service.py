@@ -13,6 +13,17 @@ class VisionService:
         self._model: YOLO | None = None
         self._lock = threading.Lock()
         self.model_name = "yolo11n.pt"
+        self._device: str | None = None
+
+    def device(self) -> str:
+        """GPU when the Thor's CUDA is usable (much faster), else CPU. Decided once."""
+        if self._device is None:
+            try:
+                import torch
+                self._device = "cuda:0" if torch.cuda.is_available() else "cpu"
+            except Exception:
+                self._device = "cpu"
+        return self._device
 
     def _get_model(self) -> YOLO:
         if self._model is None:
@@ -23,6 +34,8 @@ class VisionService:
         self,
         image_bytes: bytes,
         confidence: float = 0.25,
+        imgsz: int = 640,
+        classes: list[int] | None = None,
     ) -> dict[str, Any]:
         array = np.frombuffer(image_bytes, dtype=np.uint8)
         image = cv2.imdecode(array, cv2.IMREAD_COLOR)
@@ -36,13 +49,15 @@ class VisionService:
         with self._lock:
             model = self._get_model()
 
-            results = model.predict(
-                source=image,
-                conf=confidence,
-                imgsz=640,
-                verbose=False,
-                device="cpu",
-            )
+            try:
+                results = model.predict(source=image, conf=confidence, imgsz=imgsz, verbose=False,
+                                        device=self.device(), classes=classes)
+            except Exception:
+                if self._device == "cpu":
+                    raise
+                self._device = "cpu"                     # GPU problem: fall back once, keep working
+                results = model.predict(source=image, conf=confidence, imgsz=imgsz, verbose=False,
+                                        device="cpu", classes=classes)
 
         detections: list[dict[str, Any]] = []
 

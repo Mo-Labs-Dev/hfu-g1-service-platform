@@ -53,11 +53,13 @@ export const MODULES: StudioModule[] = [
     id: "interaction",
     name: "Interaction",
     icon: "💬",
-    description: "Conversations, speaking cards, the visitor app and the camera",
+    description: "Conversations, speaking cards, the visitor app, the camera, the greeter and dancing",
     pages: [
       { label: "Interaction", href: "/studio/interaction" },
       { label: "Visitor App", href: "/studio/app" },
       { label: "Vision", href: "/studio/vision" },
+      { label: "Greeter", href: "/studio/greeter" },
+      { label: "Dance", href: "/studio/dance" },
     ],
   },
   {
@@ -71,11 +73,12 @@ export const MODULES: StudioModule[] = [
     id: "admin",
     name: "Administration",
     icon: "⚙️",
-    description: "Updates, services, logs and user accounts",
+    description: "Updates, services, logs, users and settings",
     adminOnly: true,
     pages: [
       { label: "System", href: "/studio/system" },
       { label: "Users", href: "/studio/users" },
+      { label: "Settings", href: "/studio/settings" },
     ],
   },
 ];

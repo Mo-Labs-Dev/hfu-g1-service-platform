@@ -158,3 +158,45 @@ def test_hallucination_filter():
     assert is_hallucination("The battery is low. 20,000. 20,000. 20,000. 20,000.")
     assert not is_hallucination("Hey G1, what is this lab about?")
     assert not is_hallucination("Hallo G1.")
+
+
+# ---------------------------------------------------------------- no self-talk (Greeter echo loop)
+GREETING = "Hello! I'm G1, the robot of the HFU lab. Nice to meet you!"
+
+
+def test_greeting_spoken_by_studio_is_not_taken_as_hey_g1():
+    f = Fake(["Hello, I'm G1, the robot of the HFU lab. Nice to meet you."])
+    lst = VoiceListener(f.transcribe, f.dispatch, f.say, clock=lambda: f.t)
+    lst.heard_own_speech(GREETING, 4.0)          # Greeter made G1 speak
+    f.t = 4.8                                    # the mic hears the greeting (or its tail)
+    lst.on_utterance(np.zeros(8000, np.int16))
+    assert f.cmds == []
+
+
+def test_greeting_heard_late_is_dropped_as_echo():
+    f = Fake(["Hey G1 the robot of the HFU lab nice to meet you"])
+    lst = VoiceListener(f.transcribe, f.dispatch, f.say, clock=lambda: f.t)
+    lst.heard_own_speech(GREETING, 4.0)
+    f.t = 12.0                                   # long after the mute window
+    lst.on_utterance(np.zeros(8000, np.int16))
+    assert f.cmds == []
+
+
+def test_short_echo_of_own_answer_is_dropped():
+    f = Fake(["hey g1 nice to meet you", "nice to meet you too"])
+    f.dispatch = lambda cmd, lang: (f.cmds.append(cmd), ("Nice to meet you too! How can I help?", 1.0))[1]
+    lst = VoiceListener(f.transcribe, f.dispatch, f.say, clock=lambda: f.t)
+    lst.on_utterance(np.zeros(8000, np.int16))
+    assert len(f.cmds) == 1
+    f.t = 6.0                                    # inside the conversation window, after the mute
+    lst.on_utterance(np.zeros(8000, np.int16))
+    assert len(f.cmds) == 1 and lst.state["echo_dropped"] == 1
+
+
+def test_real_visitor_still_answered_after_greeting():
+    f = Fake(["hey g1 where is the kitchen"])
+    lst = VoiceListener(f.transcribe, f.dispatch, f.say, clock=lambda: f.t)
+    lst.heard_own_speech(GREETING, 4.0)
+    f.t = 9.0
+    lst.on_utterance(np.zeros(8000, np.int16))
+    assert f.cmds == ["where is the kitchen"]

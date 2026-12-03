@@ -1,0 +1,19 @@
+{
+ "mode": "greet",
+ "webcam_url": "http://192.168.123.164:8771",
+ "distance_m": 2.1,
+ "dwell_s": 4.0,
+ "cooldown_s": 70.0,
+ "lang": "en",
+ "gesture": "shake_hand",
+ "quiet_from": "",
+ "quiet_to": "",
+ "greetings_en": [
+  "Hello! I'm G1, the robot of the HFU lab. Nice to meet you!"
+ ],
+ "greetings_de": [
+  "Hallo! Ich bin G1, der Roboter des HFU-Labors. Sch\u00f6n, dich zu sehen!",
+  "Hallo und willkommen in unserem Robotik-Labor. Frag mich gerne etwas.",
+  "Hallo! Ich bin G1. Soll ich dir das Labor zeigen?"
+ ]
+}

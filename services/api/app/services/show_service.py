@@ -41,8 +41,8 @@ RUNS_FILE = os.path.expanduser(os.getenv("G1_SHOW_RUNS_FILE", os.path.join(_DATA
 
 GESTURES = ("high_wave", "face_wave", "clap", "heart", "two_hand_kiss")
 TARGETS = ("object", "target_a", "target_b")
-TYPES = ("say", "ask", "gesture", "walk", "point", "wait", "pause", "home", "goto", "battery")
-MOTION = ("gesture", "walk", "point", "home", "goto")
+TYPES = ("say", "ask", "gesture", "walk", "point", "wait", "pause", "home", "goto", "battery", "dance")
+MOTION = ("gesture", "walk", "point", "home", "goto", "dance")
 MAX_SHOWS, MAX_STEPS, TEXT_MAX = 50, 40, 400
 MAX_REPEAT, MAX_TIMES = 50, 6
 
@@ -66,6 +66,10 @@ def clean_step(s: dict) -> dict:
         if s.get("gesture") not in GESTURES:
             raise ValueError(f"Unknown gesture '{s.get('gesture')}'")
         out["gesture"] = s["gesture"]
+    elif t == "dance":
+        out["dance"] = _txt(s.get("dance"), 30)
+        if not out["dance"]:
+            raise ValueError("'dance' step needs a dance")
     elif t == "walk":
         out["destination"] = _txt(s.get("destination"), 60)
         if not out["destination"]:
@@ -215,6 +219,8 @@ def step_label(s: dict, lang: str = "en") -> str:
         return "Answer: " + (s.get(f"question_{lang}") or s.get("question_en") or s.get("question_de") or "")[:60]
     if t == "gesture":
         return "Gesture: " + s["gesture"].replace("_", " ")
+    if t == "dance":
+        return "Dance: " + s["dance"].replace("_", " ")
     if t == "walk":
         return "Walk to " + s["destination"].replace("_", " ")
     if t == "point":
@@ -357,6 +363,8 @@ class ShowRunner:
             return "done"
         if t == "gesture":
             return self.hw.gesture(s["gesture"], self._should_stop)
+        if t == "dance":
+            return self.hw.dance(s["dance"], self._should_stop)
         if t == "walk":
             return self.hw.walk(s["destination"], lang, self._should_stop)
         if t == "point":
@@ -537,6 +545,23 @@ class RobotHw:
             time.sleep(0.3)
         return "done"
 
+    def dance(self, name: str, should_stop) -> str:
+        from app.services import dance_service
+        d = dance_service.get()
+        try:
+            d.start(name, by_show=True)
+        except KeyError:
+            return f"unknown dance '{name}'"
+        except (PermissionError, RuntimeError) as exc:
+            return f"dance refused: {exc}"
+        while d.running():
+            if should_stop():
+                d.stop("show stopped")
+                return "stopped"
+            time.sleep(0.3)
+        st = d.snapshot()
+        return "done" if st["state"] == "done" else st.get("message") or st["state"]
+
     def walk(self, destination: str, lang: str, should_stop) -> str:
         from app.services import destinations_service as dest
         try:
@@ -674,6 +699,15 @@ class SimHw:
                 return "stopped"
             self.sleep(0.1)
         return "done"
+
+    def dance(self, name: str, should_stop) -> str:
+        from app.services import dance_service
+        try:
+            d = dance_service.find(name)
+        except KeyError:
+            return f"unknown dance '{name}'"
+        self.a.speak(f"(simulation) dancing {d['title_en']}", "en")
+        return self._pause(min(10.0, 2.0 * len(d["moves"])), should_stop)
 
     def gesture(self, name: str, should_stop) -> str:
         self.a.speak(f"[gesture: {name.replace('_', ' ')}]")

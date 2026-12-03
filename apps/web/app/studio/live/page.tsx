@@ -277,9 +277,11 @@ function Replay() {
 
 
 // ---------------------------------------------------------------- obstacle diagnosis
-type Eye = { kind: "person" | "object" | "unknown"; label?: string; confidence?: number; photo?: string; error?: string };
+type Eye = { kind: "person" | "object" | "unknown" | "clear" | "off"; source?: string; label?: string; confidence?: number; photo?: string; error?: string };
 type ObsItem = { id: number; t: string; route: string; kind: string; pose: number[]; turning: boolean; n_hit: number; verdict: string; eye?: Eye };
-const EYE_TEXT: Record<string, string> = { person: "🧍 person", object: "📦 object", unknown: "❔ not recognised" };
+const EYE_TEXT: Record<string, string> = {
+  person: "🧍 person", object: "📦 object", unknown: "❔ not recognised", clear: "✅ nothing in front", off: "camera off",
+};
 type ObsSummary = { stops: number; by_verdict: Record<string, number>; false_share: number | null; texts: Record<string, string>; items: ObsItem[] };
 type ObsRec = ObsItem & {
   points: [number, number, number, number][]; path: [number, number][];
@@ -352,7 +354,7 @@ function Obstacles() {
                   <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#657078]">Camera</div>
                   <div className="mt-1 text-[16px] font-bold">{EYE_TEXT[rec.eye.kind] ?? rec.eye.kind}{rec.eye.label && rec.eye.kind === "object" ? `: ${rec.eye.label}` : ""}</div>
                   <div className="mt-1 text-[12px] text-[#657078]">
-                    {rec.eye.kind === "person" ? "G1 asked to pass and waited." : rec.eye.kind === "object" ? "G1 walked around it at once." : rec.eye.error ? `No answer: ${rec.eye.error}` : "Nothing recognised – waited, then walked around."}
+                    {rec.eye.kind === "person" ? "G1 asked to pass and waited." : rec.eye.kind === "object" ? "G1 walked around it at once." : rec.eye.kind === "clear" ? "Camera saw nothing in front – G1 planned around after 2 s." : rec.eye.error ? `No answer: ${rec.eye.error}` : "Nothing recognised – waited, then walked around."}
                   </div>
                 </div>
               </div>

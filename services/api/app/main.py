@@ -30,6 +30,9 @@ from app.api.autonomy import router as autonomy_router
 from app.api.system_page import router as system_page_router
 from app.api.robots import router as robots_router
 from app.api.auth import middleware as auth_middleware, router as auth_router
+from app.api.settings import public as settings_public_router, admin as settings_admin_router
+from app.api.greeter import router as greeter_router
+from app.api.dance import router as dance_router
 from app.api.websocket import manager, router as websocket_router
 from app.api.visitor_safety import router as visitor_safety_router
 from app.api.visitor_welcome import router as visitor_welcome_router
@@ -119,6 +122,8 @@ async def lifespan(app: FastAPI):
     show_service.get_runner(_loop, _push)
     activity_task = asyncio.create_task(activity_service.run_forever())
     mission_schedule_task = asyncio.create_task(show_service.run_scheduler())
+    from app.services import greeter_service
+    greeter_task = asyncio.create_task(greeter_service.run_forever())
     # health watchdog (self-healing) + G1 brain (Studio -> Autonomy)
     from app.services import brain_service, health_service
     health_service.start(_push)
@@ -143,6 +148,7 @@ async def lifespan(app: FastAPI):
         attract_task.cancel()
         activity_task.cancel()
         mission_schedule_task.cancel()
+        greeter_task.cancel()
         health_task.cancel()
         brain_task.cancel()
         if show_service.runner is not None:
@@ -213,6 +219,10 @@ app.include_router(autonomy_router)
 app.include_router(system_page_router)
 app.include_router(robots_router)
 app.include_router(auth_router)
+app.include_router(greeter_router)
+app.include_router(dance_router)
+app.include_router(settings_public_router)
+app.include_router(settings_admin_router)
 
 
 @app.get("/api/health")

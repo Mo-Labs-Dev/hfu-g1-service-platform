@@ -73,7 +73,9 @@ async def shows_list():
     except Exception:
         dests = []
     shows = show_service.load_shows()
-    return {"shows": shows, "state": show_service.runner.snapshot() if show_service.runner else None,
+    from app.services import dance_service
+    dances = [{"name": d["name"], "title": f'{d["emoji"]} {d["title_en"]}'} for d in dance_service.all_dances()]
+    return {"shows": shows, "dances": dances, "state": show_service.runner.snapshot() if show_service.runner else None,
             "destinations": dests, "gestures": list(show_service.GESTURES), "targets": list(show_service.TARGETS),
             "max_steps": show_service.MAX_STEPS, "max_repeat": show_service.MAX_REPEAT,
             "upcoming": show_service.next_runs(shows), "home": show_service._home_pose()}

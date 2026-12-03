@@ -42,4 +42,19 @@ def say_on_g1(text: str, lang: str) -> dict:
                                      timeout=10)
     if code >= 400:
         raise RuntimeError((body or {}).get("detail", f"voice bridge HTTP {code}"))
+    _tell_listener(text, body or {})
     return body or {}
+
+
+def _tell_listener(text: str, body: dict) -> None:
+    """G1 is speaking a Studio text (Greeter, shows, ...): the 'Hey G1' microphone must not
+    take it as a question - otherwise G1 talks to itself ("nice to meet you too ...")."""
+    try:
+        from app.services import voice_listener
+        lis = voice_listener.get()
+        if lis is None:
+            return
+        ms = body.get("ends_in_ms")
+        lis.heard_own_speech(text, ms / 1000.0 if isinstance(ms, (int, float)) else None)
+    except Exception:
+        pass

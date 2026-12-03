@@ -152,6 +152,7 @@ class VoiceListener:
                       "echo_dropped": 0}
         self.recent_replies: list[tuple[float, str]] = []   # what G1 said itself (echo filter)
         self.free_turns = 0                                   # turns without wake word in this talk
+        self.forced_lang = lambda: None                       # Settings: G1 always answers in this language
         self.MAX_FREE_TURNS = 4
 
     # ---------------------------------------------------------------- G1's own voice
@@ -177,15 +178,42 @@ class VoiceListener:
         now = self.clock()
         self.recent_replies = [(t, r) for t, r in self.recent_replies if now - t < 90] + [(now, normalise(text))]
 
+    def heard_own_speech(self, text: str, seconds: float | None = None) -> None:
+        """Something ELSE made G1 speak (Greeter, shows, Studio 'say', battery warnings ...).
+        Mute the microphone for that time and remember the text, so G1 never answers itself."""
+        self.remember_reply(text)
+        dur = seconds if seconds is not None else self.speech_seconds(text)
+        self.mute_for(dur + self.ECHO_TAIL_S)
+
+    ECHO_TAIL_S = 1.5                            # room echo / late end of G1's voice
+
     def is_echo(self, text: str) -> bool:
         """Did G1 just hear (part of) its own sentence? Word overlap with a recent reply."""
-        words = set(normalise(text).split())
+        norm = normalise(text)
+        words = set(norm.split())
+        now = self.clock()
+        # short pieces: exact part of something G1 said in the last 20 s ("nice to meet you too")
+        if len(norm.split()) >= 2 and any(now - t < 20 and f" {norm} " in f" {r} " for t, r in self.recent_replies):
+            return True
         if len(words) < 4:                       # short questions are never treated as echo
             return False
         for _, r in self.recent_replies:
             common = words & set(r.split())
             if len(common) >= 4 and len(common) / len(words) >= 0.7:
                 return True
+        return False
+
+    def _said_recently(self, command: str, within_s: float = 30.0) -> bool:
+        """Loop breaker: the command is (mostly) words G1 itself said in the last 30 s."""
+        words = set(normalise(command).split())
+        if len(words) < 3:
+            return False
+        now = self.clock()
+        for t, r in self.recent_replies:
+            if now - t < within_s:
+                common = words & set(r.split())
+                if len(common) / len(words) >= 0.8:
+                    return True
         return False
 
     def _open_conversation(self, seconds: float | None = None) -> None:
@@ -232,6 +260,10 @@ class VoiceListener:
         text = (text or "").strip()
         if not text:
             return
+        try:
+            lang = self.forced_lang() or lang                 # Administration -> Settings -> G1 language
+        except Exception:
+            pass
         self.state["last_heard"] = text
         self.state["recent"] = (self.state.get("recent", []) + [text])[-6:]
         if self.is_echo(text):
@@ -273,6 +305,11 @@ class VoiceListener:
             self.state["conversation"] = False
             self.broadcast({"type": "voice", "data": {"heard": text, "command": command, "reply": reply, "lang": lang}})
             return
+        if self._said_recently(command):
+            self.state["echo_dropped"] += 1           # the "question" is just G1's own last words
+            self.talk_until = 0.0
+            self.state["conversation"] = False
+            return
         self.state["last_command"] = command
         self.state["last_wait_to_answer_s"] = round(self.clock() - t_end, 2)
         try:
@@ -283,9 +320,10 @@ class VoiceListener:
                               else f"Sorry, that did not work: {exc}"), 0.0
             self.say(reply, lang)
         self.state["last_reply"] = reply
+        self.state["last_turn_at"] = self.clock()
         self.remember_reply(reply)
         # until G1 has finished speaking it does not listen (bridge time, else estimated from the text)
-        self.mute_for(max(speak_s or 0.0, self.speech_seconds(reply)) + 0.5)
+        self.mute_for(max(speak_s or 0.0, self.speech_seconds(reply)) + self.ECHO_TAIL_S)
         self._open_conversation()
         self.broadcast({"type": "voice", "data": {"heard": text, "command": command, "reply": reply, "lang": lang,
                                                   "seconds": round(self.clock() - t_end, 2)}})
@@ -462,6 +500,12 @@ def start(loop) -> VoiceListener | None:
                 pass
 
     _listener = VoiceListener(transcribe, dispatch, say, broadcast)
+    try:
+        from app.services import settings_service
+        _listener.forced_lang = settings_service.forced_robot_lang
+        _listener.state["enabled"] = bool(settings_service.load()["mic_enabled"])
+    except Exception:
+        pass
     import queue as _q
     _listener.queue = _q.Queue()
     stop = threading.Event()

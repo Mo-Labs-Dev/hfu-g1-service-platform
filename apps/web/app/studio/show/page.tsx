@@ -12,7 +12,8 @@ import MiniMap from "@/components/studio/MiniMap";
 import MapPointPicker from "@/components/studio/MapPointPicker";
 
 type Step = {
-  type: "say" | "ask" | "gesture" | "walk" | "point" | "wait" | "pause" | "home" | "goto" | "battery";
+  type: "say" | "ask" | "gesture" | "walk" | "point" | "wait" | "pause" | "home" | "goto" | "battery" | "dance";
+  dance?: string;
   text_en?: string; text_de?: string; question_en?: string; question_de?: string;
   gesture?: string; destination?: string; target?: string; seconds?: number; text?: string;
   x?: number; y?: number; name?: string; min?: number;
@@ -32,6 +33,7 @@ type RunState = {
 type ShowsResponse = {
   shows: Show[]; state: RunState | null; destinations: { name: string; title: string }[];
   gestures: string[]; targets: string[]; max_steps: number; max_repeat?: number;
+  dances?: { name: string; title: string }[];
   upcoming?: { show: string; title: string; at: string }[]; home?: { x: number; y: number } | null;
 };
 type RunRec = {
@@ -45,6 +47,7 @@ const BLOCKS: { type: Step["type"]; label: string; icon: string; hint: string; m
   { type: "say", label: "Say", icon: "💬", hint: "G1 says your sentence", make: () => ({ type: "say", text_en: "", text_de: "" }) },
   { type: "ask", label: "Answer a question", icon: "❓", hint: "G1 answers like a visitor asked (AI / card)", make: () => ({ type: "ask", question_en: "", question_de: "" }) },
   { type: "gesture", label: "Gesture", icon: "👋", hint: "Wave, clap, heart …", motion: true, make: () => ({ type: "gesture", gesture: "high_wave" }) },
+  { type: "dance", label: "Dance", icon: "💃", hint: "Music + arm moves, G1 stays in place", motion: true, make: () => ({ type: "dance", dance: "party" }) },
   { type: "walk", label: "Walk to", icon: "🚶", hint: "Autonomous walk to a Lab Map destination", motion: true, make: () => ({ type: "walk", destination: "" }) },
   { type: "point", label: "Point at", icon: "👉", hint: "Camera-guided arm points at a tag", motion: true, make: () => ({ type: "point", target: "object" }) },
   { type: "wait", label: "Wait", icon: "⏱", hint: "Pause a few seconds", make: () => ({ type: "wait", seconds: 3 }) },
@@ -54,7 +57,7 @@ const BLOCKS: { type: Step["type"]; label: string; icon: string; hint: string; m
   { type: "battery", label: "Battery check", icon: "🔋", hint: "Below N %: walk home and end the mission", make: () => ({ type: "battery", min: 30 }) },
 ];
 const ICON: Record<string, string> = Object.fromEntries(BLOCKS.map((b) => [b.type, b.icon]));
-const MOTION = new Set(["gesture", "walk", "point", "home", "goto"]);
+const MOTION = new Set(["gesture", "walk", "point", "home", "goto", "dance"]);
 const TARGET_NAMES: Record<string, string> = { object: "the object (tag 0)", target_a: "target A (tag 1)", target_b: "target B (tag 2)" };
 
 const input = "w-full rounded border border-[#c6ccd1] px-2.5 py-1.5 text-[13px] text-[#292f33] outline-none focus:border-[#009b77]";
@@ -526,6 +529,12 @@ function StepFields({ step, onChange, data }: { step: Step; onChange: (p: Partia
       return (
         <select className={input} value={step.gesture} onChange={(e) => onChange({ gesture: e.target.value })}>
           {(data?.gestures ?? []).map((g) => <option key={g} value={g}>{g.replace(/_/g, " ")}</option>)}
+        </select>
+      );
+    case "dance":
+      return (
+        <select className={input} value={step.dance} onChange={(e) => onChange({ dance: e.target.value })}>
+          {(data?.dances ?? []).map((d) => <option key={d.name} value={d.name}>{d.title}</option>)}
         </select>
       );
     case "walk":

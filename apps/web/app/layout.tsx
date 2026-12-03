@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import LanguageRuntime from "@/components/common/LanguageRuntime";
 
 export const metadata: Metadata = {
   title: "Robo Studio",
@@ -13,7 +14,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="m-0 bg-white">{children}</body>
+      <body className="m-0 bg-white">
+        {children}
+        <LanguageRuntime />
+      </body>
     </html>
   );
 }
