@@ -47,7 +47,7 @@ async def image():
         png = await run_in_threadpool(lab_map.png)
     except OSError as exc:
         raise HTTPException(503, f"Map files missing: {exc}")
-    return Response(content=png, media_type="image/png", headers={"Cache-Control": "max-age=3600"})
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "no-cache"})
 
 
 # ------------------------------------------------------------------ 3D LiDAR map

@@ -24,11 +24,23 @@ import numpy as np
 from app.services import home_align
 
 _DATA = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data"))
-MAP_DIR = os.path.expanduser(os.getenv("G1_MAP_DIR", os.path.join(_DATA, "maps", "nav2d_session03")))
+# Active map: data/maps/active -> one map folder (set by g1_map_use.sh). Each map folder
+# carries its own map_alignment.json (HOME, routes) and destinations.json.
+# Without the link everything stays as before (Session 03).
+ACTIVE_DIR = os.path.join(_DATA, "maps", "active")
+_ACTIVE = os.path.isdir(ACTIVE_DIR)
+MAP_DIR = os.path.expanduser(os.getenv(
+    "G1_MAP_DIR", ACTIVE_DIR if _ACTIVE else os.path.join(_DATA, "maps", "nav2d_session03")))
 ROUTES_DIR = os.path.expanduser(os.getenv(
     "G1_ROUTES_DIR", "~/Documents/Projekte/g1pilot-main/hfu_nav/routes"))
 STORE = os.path.expanduser(os.getenv(
-    "G1_MAP_ALIGNMENT_FILE", os.path.join(_DATA, "map_alignment.json")))
+    "G1_MAP_ALIGNMENT_FILE",
+    os.path.join(ACTIVE_DIR, "map_alignment.json") if _ACTIVE else os.path.join(_DATA, "map_alignment.json")))
+
+
+def active_map_name() -> str:
+    """Folder name of the map in use (for the UI)."""
+    return os.path.basename(os.path.realpath(MAP_DIR))
 
 
 def compose(a, b):
@@ -80,7 +92,8 @@ class LabMap:
         return {"width_px": w, "height_px": h, "resolution": res, "origin": [ox, oy],
                 "width_m": w * res, "height_m": h * res,
                 # pixel (col,row) of map point (x,y): col=(x-ox)/res, row=h-1-(y-oy)/res
-                "frame": "map (Session 03, leveled)"}
+                "frame": f"map ({os.path.basename(os.path.realpath(self.map_dir))}, leveled)",
+                "map_name": os.path.basename(os.path.realpath(self.map_dir))}
 
     def png(self) -> bytes:
         self._load()

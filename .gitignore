@@ -53,3 +53,11 @@ services/api/data/greeter_photos/
 interaction_log.jsonl
 trajectories/
 *.bak_*
+services/api/data/dance_videos/
+services/api/data/dance_videos.json
+services/api/data/maps/active
+services/api/data/maps/nav2d_session_*/
+services/api/data/maps/nav2d_session03/map_alignment.json
+services/api/data/maps/nav2d_session03/destinations.json
+services/api/data/maps/nav2d_session03/keepout.json
+*.bak

@@ -13,7 +13,11 @@ import threading
 import time
 
 _DATA = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data"))
-FILE = os.path.expanduser(os.getenv("G1_DESTINATIONS_FILE", os.path.join(_DATA, "destinations.json")))
+_ACTIVE_DIR = os.path.join(_DATA, "maps", "active")      # see lab_map_service: one map in use
+FILE = os.path.expanduser(os.getenv(
+    "G1_DESTINATIONS_FILE",
+    os.path.join(_ACTIVE_DIR, "destinations.json") if os.path.isdir(_ACTIVE_DIR)
+    else os.path.join(_DATA, "destinations.json")))
 TEXT_FIELDS = ("title_en", "title_de", "arrival_en", "arrival_de")
 MAX_TEXT = 400
 
