@@ -3,6 +3,8 @@ Start / stop need no PIN (like the visitor Robot Show - the operator must have s
 Robot Show on). Own dances and own music: robot PIN."""
 from __future__ import annotations
 
+import os
+
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
@@ -92,3 +94,78 @@ async def robot_show(body: ShowBody):
     except Exception as exc:
         raise HTTPException(502, str(exc))
     return {"robot_show": on}
+
+
+# ---------------------------------------------------------------- dance from video (simulation only)
+from fastapi.responses import FileResponse   # noqa: E402
+
+from app.services import dance_video_service as dvs   # noqa: E402
+
+
+@router.get("/videos")
+async def videos():
+    j = dvs.jobs()
+    return {"installed": j.installed() == "", "why_not": j.installed(), "job": j.snapshot(),
+            "library": dvs.library()}
+
+
+@router.get("/videos/app")
+async def videos_for_app():
+    """What the G1 Remote app shows under Robot Show."""
+    return {"videos": [{"id": d["id"], "title": d["title"], "seconds": d.get("seconds", 0)}
+                       for d in dvs.library() if d.get("in_app")]}
+
+
+@router.post("/videos")
+async def make_video(title: str = Form("G1 dance"), url: str = Form(""), start: float = Form(0.0),
+                     length: float = Form(12.0), source: str = Form(""), file: UploadFile | None = File(None)):
+    data = await file.read() if file is not None else b""
+    try:
+        return dvs.jobs().start(title, start, length, url=url.strip(), data=data,
+                                filename=(file.filename if file else "") or "", source=source)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except PermissionError as exc:
+        raise HTTPException(409, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
+
+
+@router.post("/videos/cancel")
+async def cancel_video():
+    dvs.jobs().cancel()
+    return {"job": dvs.jobs().snapshot()}
+
+
+class VideoChange(BaseModel):
+    title: str | None = None
+    in_app: bool | None = None
+
+
+@router.put("/videos/{vid}")
+async def change_video(vid: str, body: VideoChange):
+    try:
+        return dvs.update(vid, {k: v for k, v in (body.model_dump() if hasattr(body, "model_dump") else body.dict()).items() if v is not None})
+    except (KeyError, ValueError):
+        raise HTTPException(404, "no such video")
+
+
+@router.delete("/videos/{vid}")
+async def delete_video(vid: str):
+    try:
+        dvs.video_path(vid)
+    except ValueError:
+        raise HTTPException(404, "no such video")
+    dvs.delete(vid)
+    return {"ok": True}
+
+
+@router.get("/videos/{vid}/video.mp4")
+async def video_file(vid: str):
+    try:
+        path = dvs.video_path(vid)
+    except ValueError:
+        raise HTTPException(404, "no such video")
+    if not os.path.isfile(path):
+        raise HTTPException(404, "no such video")
+    return FileResponse(path, media_type="video/mp4")

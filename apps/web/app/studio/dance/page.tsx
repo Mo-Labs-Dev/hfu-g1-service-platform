@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiBase, getJson, postJson } from "@/lib/g1api";
 import { usePin } from "@/components/studio/usePin";
+import DanceVideos from "@/components/studio/DanceVideos";
 
 type Dance = { name: string; emoji: string; title_en: string; title_de: string; music: string; moves: string[]; builtin: boolean };
 type State = {
@@ -303,6 +304,9 @@ export default function DancePage() {
           </section>
         )}
 
+        {/* dance from video (simulation) */}
+        <DanceVideos />
+
         {/* music */}
         <section className="rounded-xl border border-[#e0e3e1] bg-white p-5">
           <h2 className="text-[17px] font-bold text-[#292f33]">Music</h2>
@@ -327,8 +331,8 @@ export default function DancePage() {
         </section>
 
         <p className="text-[12px] text-[#657078]">
-          Before dancing: G1 stands in walking mode at its place, the Robot Show (demo mode) is on in the G1 Remote operator screen,
-          and nobody is closer than 1 m. STOP ends the music at once; a running arm move finishes in 2–4 s.
+          Before dancing: G1 stands in walking mode at its place with about 1.5 m free all around, the Robot Show is on (button above, or the switch in the
+          G1 Remote operator screen), and nobody holds the joystick. STOP or someone coming closer than 1 m stops the legs at once; a running arm move finishes in 2–4 s.
         </p>
       </div>
       {pinDialog}
