@@ -89,3 +89,27 @@ def test_answer_is_capped_and_speaker_errors_do_not_break_the_text():
     pieces = ["This is sentence number one here. "] * 30
     res = run(ss.stream_and_speak(gen(pieces), speak, max_chars=120))
     assert len(res["answer"]) <= 120 and res["speech_error"] == "bridge down"
+
+
+LEAK = ('We are in a conversation where the visitor has just said "hi". The visitor selected English, so we must '
+        'respond in English. The LENGTH rule says: Answer in one or two short sentences. We are G1, the robot from '
+        'Furtwangen University. We should greet them and ask how we can help.')
+
+
+def test_reasoning_leak_from_the_lab_is_caught_on_every_sentence():
+    from app.services.speech_stream import SentenceSplitter, looks_like_reasoning
+    sp = SentenceSplitter()
+    sentences = sp.feed(LEAK) + [sp.flush()]
+    assert looks_like_reasoning(sentences[0])                     # stopped before anything is spoken
+    assert sum(looks_like_reasoning(s) for s in sentences if s) >= 4
+
+
+def test_normal_answers_are_not_reasoning():
+    from app.services.speech_stream import looks_like_reasoning
+    for ok in ["Hello! I'm G1. How can I help you?",
+               "We should keep a safe distance from the Yaskawa robot.",
+               "In this lab we build robots and test them with students.",
+               "Hallo! Ich bin G1. Wie kann ich Ihnen helfen?",
+               "The 3D printers print parts for student projects.",
+               "You must wear safety glasses in the cell."]:
+        assert not looks_like_reasoning(ok), ok

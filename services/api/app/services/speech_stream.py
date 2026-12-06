@@ -16,11 +16,24 @@ ABBREV = {"dr", "mr", "mrs", "ms", "prof", "e.g", "i.e", "z.b", "bzw", "usw", "c
 MIN_SENTENCE = 18          # chars: very short pieces wait for more text (natural rhythm)
 MAX_SENTENCE = 200         # chars: a long sentence is cut at a comma so speech can start
 REASONING = (
-    r"\bthe user (said|asked|wants|greeted|might)\b",
-    r"\blet me (think|recall|consider|analyze)\b",
-    r"\bi (should|need to) (respond|mention|state|explain)\b",
-    r"\bfirst,? i (should|need)\b",
+    r"\bthe (user|visitor|guest|person) (has |had |just |now )*(said|says|asked|asks|wants|greeted|selected|"
+    r"introduced|chose|is asking|might|seems)\b",
+    r"\blet me (think|recall|consider|analy[sz]e)\b",
+    r"\b(i|we) (should|must|need to|have to) (respond|answer|reply|greet|say|ask|mention|state|explain|"
+    r"introduce|follow|use|keep it)\b",
+    r"\bfirst,? (i|we) (should|need|must)\b",
+    r"\bso (i|we) (must|should|need to)\b",
     r"\bmy (reasoning|analysis|thought process)\b",
+    r"\bwe are in a conversation\b",
+    r"\bwe are g1\b",
+    r"\b(the )?\w+ rule (says|said|requires)\b",
+    r"\baccording to the (rules?|instructions?|system( prompt)?)\b",
+    r"\b(system prompt|the instructions say)\b",
+    r"\bwe don'?t (have|know) (a|their|the visitor'?s) name\b",
+    # German
+    r"\bder (besucher|nutzer|benutzer) hat (gerade |eben )*(gesagt|gefragt|gewählt|begrüßt)\b",
+    r"\b(ich|wir) (muss|müssen|sollte|sollten) (antworten|begrüßen|erwähnen|erklären)\b",
+    r"\blaut (der )?(regel|anweisung)\b",
     r"<think>", r"</think>",
 )
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿️]")

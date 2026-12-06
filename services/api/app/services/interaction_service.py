@@ -59,17 +59,17 @@ LANGUAGE_RULES = {
 }
 
 JSON_RULE = 'Return a JSON object containing only an "answer" string.'
-SPOKEN_RULE = "Return only the words you say out loud, nothing else."
+SPOKEN_RULE = ("Return only the words you say out loud, nothing else. Never describe the conversation, "
+               "the visitor or the rules.")
 
-REASONING_PATTERNS = (
-    r"\bthe user (said|asked|wants|greeted|might)\b",
-    r"\blet me (think|recall|consider|analyze)\b",
-    r"\bi (should|need to) (respond|mention|state|explain)\b",
-    r"\bfirst,? i (should|need)\b",
-    r"\bmy (reasoning|analysis|thought process)\b",
-    r"<think>",
-    r"</think>",
-)
+from app.services.speech_stream import REASONING as REASONING_PATTERNS  # noqa: E402  one list for both
+
+DIRECT_RULE = ("Answer the visitor directly, as G1 speaking to them. Never describe the conversation, "
+               "the visitor, the rules or what you should do. Only the words G1 says.")
+FALLBACK_REPLY = {
+    "en": "Hello! I'm G1, the lab robot. How can I help you?",
+    "de": "Hallo! Ich bin G1, der Laborroboter. Wie kann ich Ihnen helfen?",
+}
 
 
 def validate_answer(text: str, max_chars: int = 450) -> str:
@@ -177,6 +177,21 @@ class InteractionService:
             raise RuntimeError("Missing AI answer")
         return validate_answer(parsed["answer"], max_chars)
 
+    async def _ask_clean(self, messages: list, num_predict: int, max_chars: int, language: str | None) -> str:
+        """Whole answer; if the model "thinks out loud", ask once more firmly, then a friendly fallback."""
+        try:
+            return await self._ask_whole(messages, num_predict, max_chars)
+        except RuntimeError as exc:
+            if "reasoning" not in str(exc):
+                raise
+        retry = [*messages[:-1], {"role": "system", "content": DIRECT_RULE}, messages[-1]]
+        try:
+            return await self._ask_whole(retry, num_predict, max_chars)
+        except RuntimeError as exc:
+            if "reasoning" not in str(exc):
+                raise
+        return FALLBACK_REPLY.get(language or "en", FALLBACK_REPLY["en"])
+
     async def _stream_and_speak(self, messages: list, language: str | None, max_chars: int,
                                 num_predict: int) -> dict | None:
         """Speak while generating. None = nothing was spoken (caller uses the old way)."""
@@ -272,7 +287,7 @@ class InteractionService:
                 if streamed is not None:
                     answer = streamed["answer"]
                 else:
-                    answer = await self._ask_whole(messages, num_predict, max_chars)
+                    answer = await self._ask_clean(messages, num_predict, max_chars, language)
 
             session.messages.append({"role": "user", "content": question})
             session.messages.append({"role": "assistant", "content": answer})

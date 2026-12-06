@@ -117,3 +117,28 @@ def test_reasoning_only_stream_falls_back_to_the_old_way(monkeypatch, tmp_path):
     res = asyncio.run(isv.InteractionService().ask("hello", speak=True, language="en", source="mic"))
     assert FakeClient.whole_calls == 1 and res["answer"] == "Hello from the old way."
     assert FakeClient.spoken == ["Hello from the old way."]
+
+
+def test_thinking_out_loud_is_retried_then_replaced():
+    import asyncio
+    from app.services import interaction_service as m
+    svc = m.InteractionService()
+    calls = []
+
+    async def whole_leaks(messages, num_predict, max_chars):
+        calls.append(messages)
+        raise RuntimeError("The AI returned reasoning instead of a spoken answer")
+    svc._ask_whole = whole_leaks
+    msgs = [{"role": "system", "content": "x"}, {"role": "user", "content": "hi"}]
+    assert asyncio.run(svc._ask_clean(msgs, 80, 450, "de")) == m.FALLBACK_REPLY["de"]
+    assert len(calls) == 2 and calls[1][-2]["content"] == m.DIRECT_RULE and calls[1][-1]["content"] == "hi"
+
+    answers = iter([RuntimeError("The AI returned reasoning instead of a spoken answer"), "Hello! How can I help?"])
+
+    async def second_ok(messages, num_predict, max_chars):
+        a = next(answers)
+        if isinstance(a, Exception):
+            raise a
+        return a
+    svc._ask_whole = second_ok
+    assert asyncio.run(svc._ask_clean(msgs, 80, 450, "en")) == "Hello! How can I help?"
