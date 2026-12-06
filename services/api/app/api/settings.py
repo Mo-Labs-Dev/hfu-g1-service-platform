@@ -91,3 +91,10 @@ async def test_voice(body: TestBody):
     except Exception as exc:
         raise HTTPException(502, f"G1 could not speak: {exc}")
     return {"ok": True}
+
+
+@public.get("/space")
+async def space_status():
+    """Personal space for the visitor app (full page while someone is too close)."""
+    from app.services import space_service
+    return space_service.get().snapshot()

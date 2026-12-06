@@ -241,3 +241,50 @@ def test_evaluation_summary_and_csv(iso, monkeypatch):
     assert csv_text.splitlines()[0].startswith("id,t,source") and "True" in csv_text
     with pytest.raises(KeyError):
         ev.export("nope")
+
+
+def test_explain_place_step_says_place_info(iso, monkeypatch):
+    from app.services import destinations_service as dest
+    places = {"cobot": {"name": "cobot", "title_en": "Cobot", "about_en": "Students teach the cobot here.",
+                        "safety_en": "Stay behind the line.", "contact": "Professor Bauer"}}
+    monkeypatch.setattr(dest, "get", lambda n, path=None: places[n])
+    hw = FakeHw()
+    r = ss.ShowRunner(hw, sleep=lambda s: None)
+    r.start(show([{"type": "walk", "destination": "cobot"},
+                  {"type": "explain", "destination": "cobot", "extra_en": "Ask me anything."}]), "auto", "en", background=False)
+    assert r.state["state"] == "done"
+    said = hw.calls[-1][1]
+    assert said.startswith("Students teach the cobot here. Please note: Stay behind the line.") and said.endswith("Ask me anything.")
+    r.start(show([{"type": "explain", "destination": "nowhere"}]), "auto", "en", background=False)
+    assert r.state["state"] == "failed"
+
+
+def test_guest_continue_only_at_pause_blocks(iso):
+    import threading
+    import time as _t
+    hw = FakeHw()
+    r = ss.ShowRunner(hw, sleep=lambda s: None)
+    sh = show([{"type": "walk", "destination": "kitchen"}, {"type": "pause", "text": "Questions"},
+               {"type": "say", "text_en": "Bye"}])
+    r.start(sh, "auto", "en")
+    for _ in range(100):
+        if r.state["state"] == "waiting":
+            break
+        _t.sleep(0.02)
+    snap = r.snapshot()
+    assert snap["state"] == "waiting" and snap["guest_continue"] and snap["place"] == "kitchen"
+    r.guest_next()
+    for _ in range(100):
+        if r.state["state"] == "done":
+            break
+        _t.sleep(0.02)
+    assert r.state["state"] == "done" and hw.calls[-1] == ("say", "Bye", "en")
+    # step-by-step waits are for the operator only
+    r.start(show([{"type": "say", "text_en": "a"}, {"type": "say", "text_en": "b"}]), "step", "en")
+    for _ in range(100):
+        if r.state["state"] == "waiting":
+            break
+        _t.sleep(0.02)
+    with pytest.raises(RuntimeError):
+        r.guest_next()
+    r.stop()

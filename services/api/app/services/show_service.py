@@ -41,7 +41,7 @@ RUNS_FILE = os.path.expanduser(os.getenv("G1_SHOW_RUNS_FILE", os.path.join(_DATA
 
 GESTURES = ("high_wave", "face_wave", "clap", "heart", "two_hand_kiss")
 TARGETS = ("object", "target_a", "target_b")
-TYPES = ("say", "ask", "gesture", "walk", "point", "wait", "pause", "home", "goto", "battery", "dance")
+TYPES = ("say", "ask", "gesture", "walk", "point", "wait", "pause", "home", "goto", "battery", "dance", "explain")
 MOTION = ("gesture", "walk", "point", "home", "goto", "dance")
 MAX_SHOWS, MAX_STEPS, TEXT_MAX = 50, 40, 400
 MAX_REPEAT, MAX_TIMES = 50, 6
@@ -74,6 +74,11 @@ def clean_step(s: dict) -> dict:
         out["destination"] = _txt(s.get("destination"), 60)
         if not out["destination"]:
             raise ValueError("'walk' step needs a destination")
+    elif t == "explain":
+        out["destination"] = _txt(s.get("destination"), 60)
+        if not out["destination"]:
+            raise ValueError("'explain' step needs a place")
+        out["extra_en"], out["extra_de"] = _txt(s.get("extra_en")), _txt(s.get("extra_de"))
     elif t == "point":
         if s.get("target") not in TARGETS:
             raise ValueError(f"Unknown point target '{s.get('target')}'")
@@ -225,6 +230,8 @@ def step_label(s: dict, lang: str = "en") -> str:
         return "Walk to " + s["destination"].replace("_", " ")
     if t == "point":
         return "Point at " + s["target"].replace("_", " ")
+    if t == "explain":
+        return "Explain " + s["destination"].replace("_", " ")
     if t == "wait":
         return f"Wait {s['seconds']:g} s"
     if t == "home":
@@ -267,7 +274,8 @@ class ShowRunner:
         self._thread: threading.Thread | None = None
         self.state = {"state": "idle", "show": None, "title": "", "step": -1, "steps": 0, "label": "",
                       "message": "", "mode": "auto", "lang": "en", "log": [], "labels": [],
-                      "round": 1, "rounds": 1, "target": "robot", "trigger": "operator"}
+                      "round": 1, "rounds": 1, "target": "robot", "trigger": "operator",
+                      "place": "", "guest_continue": False}
 
     def snapshot(self) -> dict:
         with self._lock:
@@ -300,7 +308,7 @@ class ShowRunner:
                   label="", message="", mode="step" if mode == "step" else "auto", lang=lang, log=[],
                   labels=[step_label(s, lang) for s in steps], started=time.strftime("%Y-%m-%dT%H:%M:%S"),
                   round=1, rounds=int(show.get("repeat", 1)), target="sim" if target == "sim" else "robot",
-                  trigger=trigger)
+                  trigger=trigger, place="", guest_continue=False)
         if background:
             self._thread = threading.Thread(target=self._run, args=(show, lang, start_at), daemon=True)
             self._thread.start()
@@ -326,6 +334,12 @@ class ShowRunner:
         self._continue.set()
         return self.snapshot()
 
+    def guest_next(self) -> dict:
+        if self.state["state"] != "waiting" or not self.state.get("guest_continue"):
+            raise RuntimeError("Nothing to continue for visitors")
+        self._continue.set()
+        return self.snapshot()
+
     def _should_stop(self) -> bool:
         return self._stop.is_set()
 
@@ -336,11 +350,16 @@ class ShowRunner:
                 raise Stopped()
             self.sleep(min(0.2, max(0.0, end - self.clock())))
 
-    def _wait_operator(self, message: str) -> None:
+    def _wait_operator(self, message: str, guest: bool = False) -> None:
+        """guest=True ("Wait for operator" block, e.g. questions at a place): the visitor app may
+        press Continue too. Step-by-step waits stay with the operator (Studio, PIN)."""
         self._continue.clear()
-        self._set(state="waiting", message=message)
-        while not self._continue.wait(0.2):
-            pass
+        self._set(state="waiting", message=message, guest_continue=guest)
+        try:
+            while not self._continue.wait(0.2):
+                pass
+        finally:
+            self._set(guest_continue=False)
         if self._stop.is_set():
             raise Stopped()
         self._set(state="running", message="")
@@ -353,6 +372,17 @@ class ShowRunner:
                 return f"not safe to move: {why}"
         if t == "say":
             text = s.get(f"text_{lang}") or s.get("text_en") or s.get("text_de")
+            self._wait(self.hw.say(text, lang))
+            return "done"
+        if t == "explain":
+            from app.services import destinations_service as dest
+            try:
+                d = dest.get(s["destination"])
+            except KeyError:
+                return f"unknown place '{s['destination']}'"
+            extra = s.get(f"extra_{lang}") or s.get("extra_en") or s.get("extra_de") or ""
+            text = dest.explain_text(d, lang, extra)
+            self._set(message=text[:200])
             self._wait(self.hw.say(text, lang))
             return "done"
         if t == "ask":
@@ -373,7 +403,7 @@ class ShowRunner:
             self._wait(s["seconds"])
             return "done"
         if t == "pause":
-            self._wait_operator(s.get("text") or "Continue when ready")
+            self._wait_operator(s.get("text") or "Continue when ready", guest=True)
             return "done"
         if t == "home":
             return self.hw.home(lang, self._should_stop)
@@ -404,7 +434,9 @@ class ShowRunner:
                 for i in range(first, len(steps)):
                     s = steps[i]
                     label = step_label(s, lang)
-                    self._set(step=i, label=label, message="")
+                    place = s.get("destination") if s["type"] in ("walk", "explain") else \
+                        ("" if s["type"] in ("home", "goto") else self.state.get("place", ""))
+                    self._set(step=i, label=label, message="", place=place)
                     ts = self.clock()
                     try:
                         res = self._do(s, lang)

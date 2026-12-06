@@ -200,3 +200,31 @@ def test_real_visitor_still_answered_after_greeting():
     f.t = 9.0
     lst.on_utterance(np.zeros(8000, np.int16))
     assert f.cmds == ["where is the kitchen"]
+
+
+def test_prompt_echo_and_name_only_are_dropped():
+    from app.services.voice_listener import is_hallucination
+    assert is_hallucination("The robot is called G1. The robot is called G1. This robot is called G1.")
+    assert is_hallucination("Hello G1, Hello G1, Hello G1,")
+    assert is_hallucination("G1.")
+    assert not is_hallucination("Hey G1, Hi G1.")
+    assert not is_hallucination("What battery is that?")
+    assert not is_hallucination("Hallo G1, wie geht es dir?")
+
+
+def test_quiet_noise_never_starts_speech_in_a_silent_room():
+    seg = Segmenter()
+    quiet = np.concatenate([np.zeros(RATE * 2, np.int16), noise(2.0, amp=60, seed=5)])   # faint noise (~ -55 dB)
+    assert feed_all(seg, quiet) == []
+    loud = np.concatenate([np.zeros(RATE, np.int16), speech(1.5), np.zeros(RATE * 2, np.int16)])
+    assert len(feed_all(seg, loud)) == 1 and seg.last_level_db > -30
+
+
+def test_boost_brings_quiet_speech_to_normal_level():
+    from app.services.voice_listener import boost
+    quiet = speech(1.0, amp=150)                          # ~ -45 dB like G1's head mic
+    out = boost(quiet)
+    rms = float(np.sqrt(np.mean(out ** 2)))
+    assert 0.05 < rms < 0.12 and np.abs(out).max() <= 1.0
+    loud = speech(1.0, amp=12000)
+    assert np.allclose(boost(loud), loud.astype(np.float32) / 32768.0)   # never turned down

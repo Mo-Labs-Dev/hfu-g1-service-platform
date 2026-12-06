@@ -130,6 +130,10 @@ async def lifespan(app: FastAPI):
     brain_service.start(_push)
     health_task = asyncio.create_task(health_service.run_forever())
     brain_task = asyncio.create_task(brain_service.run_forever())
+    # personal space: "please keep your distance" (voice + full page in the visitor app)
+    from app.services import space_service
+    space_service.start(_push)
+    space_task = asyncio.create_task(space_service.run_forever())
 
     print("[G1 Platform] Backend started")
     if AUTO_WELCOME:
@@ -151,6 +155,7 @@ async def lifespan(app: FastAPI):
         greeter_task.cancel()
         health_task.cancel()
         brain_task.cancel()
+        space_task.cancel()
         if show_service.runner is not None:
             show_service.runner.stop()
         voice_listener.stop()

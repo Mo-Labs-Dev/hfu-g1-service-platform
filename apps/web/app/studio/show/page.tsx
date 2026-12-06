@@ -10,10 +10,11 @@ import { apiBase, getJson, postJson, sendJson } from "@/lib/g1api";
 import { usePin } from "@/components/studio/usePin";
 import MiniMap from "@/components/studio/MiniMap";
 import MapPointPicker from "@/components/studio/MapPointPicker";
+import { PlaceInfoDialog, PlacesCard, RecordPlaceDialog, TourBuilderDialog, type Place, type PlaceInfo, type RecordedPlace } from "@/components/studio/PlacesPanel";
 
 type Step = {
-  type: "say" | "ask" | "gesture" | "walk" | "point" | "wait" | "pause" | "home" | "goto" | "battery" | "dance";
-  dance?: string;
+  type: "say" | "ask" | "gesture" | "walk" | "point" | "wait" | "pause" | "home" | "goto" | "battery" | "dance" | "explain";
+  dance?: string; extra_en?: string; extra_de?: string;
   text_en?: string; text_de?: string; question_en?: string; question_de?: string;
   gesture?: string; destination?: string; target?: string; seconds?: number; text?: string;
   x?: number; y?: number; name?: string; min?: number;
@@ -31,7 +32,7 @@ type RunState = {
   round?: number; rounds?: number; target?: "robot" | "sim"; trigger?: string;
 };
 type ShowsResponse = {
-  shows: Show[]; state: RunState | null; destinations: { name: string; title: string }[];
+  shows: Show[]; state: RunState | null; destinations: Place[];
   gestures: string[]; targets: string[]; max_steps: number; max_repeat?: number;
   dances?: { name: string; title: string }[];
   upcoming?: { show: string; title: string; at: string }[]; home?: { x: number; y: number } | null;
@@ -49,6 +50,7 @@ const BLOCKS: { type: Step["type"]; label: string; icon: string; hint: string; m
   { type: "gesture", label: "Gesture", icon: "👋", hint: "Wave, clap, heart …", motion: true, make: () => ({ type: "gesture", gesture: "high_wave" }) },
   { type: "dance", label: "Dance", icon: "💃", hint: "Music + arm moves, G1 stays in place", motion: true, make: () => ({ type: "dance", dance: "party" }) },
   { type: "walk", label: "Walk to", icon: "🚶", hint: "Autonomous walk to a Lab Map destination", motion: true, make: () => ({ type: "walk", destination: "" }) },
+  { type: "explain", label: "Explain place", icon: "🏷", hint: "G1 explains a place (text from Places)", make: () => ({ type: "explain", destination: "", extra_en: "", extra_de: "" }) },
   { type: "point", label: "Point at", icon: "👉", hint: "Camera-guided arm points at a tag", motion: true, make: () => ({ type: "point", target: "object" }) },
   { type: "wait", label: "Wait", icon: "⏱", hint: "Pause a few seconds", make: () => ({ type: "wait", seconds: 3 }) },
   { type: "pause", label: "Wait for operator", icon: "✋", hint: "Continues when you press Continue", make: () => ({ type: "pause", text: "Visitors may ask questions" }) },
@@ -78,6 +80,9 @@ export default function ShowModePage() {
   const [sim, setSim] = useState<SimStatus | null>(null);
   const [simTrail, setSimTrail] = useState<[number, number][]>([]);
   const [timesText, setTimesText] = useState("");
+  const [editPlace, setEditPlace] = useState<Place | null>(null);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [recordOpen, setRecordOpen] = useState(false);
 
   const flash = useCallback((text: string, error = false) => {
     setMessage({ text, error });
@@ -210,6 +215,51 @@ export default function ShowModePage() {
     setDraft({ ...JSON.parse(JSON.stringify(draft)), id, title: `${draft.title} (copy)` });
   }
 
+  const savePlace = (info: PlaceInfo) => withPin(async (pin) => {
+    if (!editPlace) return;
+    await sendJson("PUT", `/api/map/destinations/${encodeURIComponent(editPlace.name)}/info`, { pin, ...info });
+    setEditPlace(null);
+    await load(selected ?? undefined);
+    flash(`Saved: ${editPlace.title}`);
+  });
+
+  const recordPlace = (p: RecordedPlace) => withPin(async (pin) => {
+    const saved = await postJson<Place & { title_en: string }>("/api/map/destinations", {
+      pin, name: p.title_en, title_en: p.title_en, title_de: p.title_de || p.title_en,
+      x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000, yaw: Math.round(p.yaw * 10000) / 10000,
+    });
+    flash(`Place saved: ${saved.title_en} – walk to the next one.`);
+    await load(selected ?? undefined);
+  });
+
+  const placePhoto = (file: File | null) => withPin(async (pin) => {
+    if (!editPlace) return;
+    const base = `${apiBase()}/api/map/destinations/${encodeURIComponent(editPlace.name)}/photo`;
+    let r: Response;
+    if (file) {
+      const form = new FormData();
+      form.append("pin", pin);
+      form.append("file", file);
+      r = await fetch(base, { method: "POST", body: form });
+    } else {
+      r = await fetch(`${base}?pin=${encodeURIComponent(pin)}`, { method: "DELETE" });
+    }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.detail || `HTTP ${r.status}`);
+    setEditPlace({ ...editPlace, photo: j.photo || "" });
+    await load(selected ?? undefined);
+    flash(file ? "Photo saved." : "Photo removed.");
+  });
+
+  function buildTour(title: string, steps: Step[]) {
+    const id = `show_${Date.now().toString(36)}`;
+    setSelected(id);
+    setDraft({ id, title, lang, description: "Built from places", steps });
+    setTourOpen(false);
+    setSafetyOk(false);
+    flash("Tour built – check the steps and press Save.");
+  }
+
   const remove = () => withPin(async (pin) => {
     if (!selected || !saved || !confirm(`Delete the show “${saved.title}”?`)) return;
     await postJson(`/api/shows/${selected}/delete`, { pin });
@@ -237,6 +287,12 @@ export default function ShowModePage() {
   return (
     <div className="min-h-[calc(100vh-88px)] bg-[#f7f8f7]">
       {pinDialog}
+      {editPlace && <PlaceInfoDialog place={editPlace} busy={busy} onClose={() => setEditPlace(null)} onSave={(f) => void savePlace(f)}
+        onPhoto={(f) => void placePhoto(f)} />}
+      {recordOpen && <RecordPlaceDialog places={data?.destinations ?? []} busy={busy} onClose={() => setRecordOpen(false)}
+        onSave={(p) => void recordPlace(p)} />}
+      {tourOpen && <TourBuilderDialog places={data?.destinations ?? []} onClose={() => setTourOpen(false)}
+        onCreate={(t, st) => buildTour(t, st as Step[])} />}
       <section className="border-b border-[#e0e3e1] bg-white">
         <div className="mx-auto flex max-w-[1500px] flex-wrap items-center gap-4 px-6 py-4 md:px-10">
           <div>
@@ -262,7 +318,8 @@ export default function ShowModePage() {
       )}
 
       <div className="mx-auto grid max-w-[1500px] grid-cols-1 gap-6 px-6 py-6 md:px-10 xl:grid-cols-[240px_1fr_400px]">
-        {/* ---------------- show list ---------------- */}
+        {/* ---------------- show list + places ---------------- */}
+        <div className="flex flex-col gap-6">
         <section className="h-fit rounded-lg border border-[#d8dde1] bg-white p-4">
           <div className="flex items-center justify-between">
             <h2 className="text-[13px] font-bold uppercase tracking-[0.08em] text-[#36414b]">Shows & missions</h2>
@@ -286,6 +343,9 @@ export default function ShowModePage() {
             )}
           </div>
         </section>
+        <PlacesCard places={data?.destinations ?? []} disabled={running} onEdit={setEditPlace} onTour={() => setTourOpen(true)}
+          onRecord={() => setRecordOpen(true)} />
+        </div>
 
         {/* ---------------- editor ---------------- */}
         <section className="rounded-lg border border-[#d8dde1] bg-white p-5">
@@ -549,6 +609,29 @@ function StepFields({ step, onChange, data }: { step: Step; onChange: (p: Partia
           )}
         </div>
       );
+    case "explain": {
+      const place = (data?.destinations ?? []).find((d) => d.name === step.destination);
+      return (
+        <div className="flex flex-col gap-2">
+          <select className={input} value={step.destination || ""} onChange={(e) => onChange({ destination: e.target.value })}>
+            <option value="">– choose a place –</option>
+            {(data?.destinations ?? []).map((d) => <option key={d.name} value={d.name}>{d.title}</option>)}
+          </select>
+          {place && !(place.about_en || place.about_de) && (
+            <div className="text-[11px] text-[#9a5b00]">No information for this place yet – add it under Places (left).</div>
+          )}
+          {place && (place.about_en || place.about_de) && (
+            <div className="rounded bg-[#f4f5f4] px-2.5 py-1.5 text-[11px] text-[#566373]">{(place.about_en || place.about_de || "").slice(0, 160)}</div>
+          )}
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+            <input className={input} maxLength={400} placeholder="Extra instruction (optional, English)" value={step.extra_en || ""}
+              onChange={(e) => onChange({ extra_en: e.target.value })} />
+            <input className={input} maxLength={400} placeholder="Zusätzliche Anweisung (optional, Deutsch)" value={step.extra_de || ""}
+              onChange={(e) => onChange({ extra_de: e.target.value })} />
+          </div>
+        </div>
+      );
+    }
     case "point":
       return (
         <select className={input} value={step.target} onChange={(e) => onChange({ target: e.target.value })}>

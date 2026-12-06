@@ -20,7 +20,10 @@ async def status():
     lst = voice_listener.get()
     if lst is None:
         return {"running": False, "detail": "switched off (G1_VOICE_LISTENER=0)"}
-    return {"running": True, **lst.state, "noise_floor_db": round(lst.seg.floor, 1)}
+    return {"running": True, **lst.state, "noise_floor_db": round(lst.seg.floor, 1),
+            "loudest_10s_db": round(lst.seg.peak_db, 1),          # say something -> how loud the mic hears it
+            "last_utterance_db": lst.seg.last_level_db,
+            "speech_starts_above_db": round(max(lst.seg.floor + lst.seg.start_db, lst.seg.min_start_db), 1)}
 
 
 @router.post("/enable")

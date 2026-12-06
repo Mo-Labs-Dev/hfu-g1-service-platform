@@ -14,7 +14,7 @@ def test_defaults_save_and_validation(tmp_path):
     f = str(tmp_path / "s.json")
     assert ss.load(f) == ss.DEFAULT
     s = ss.save({"studio_lang": "de", "robot_lang": "en", "mic_enabled": False}, f)
-    assert ss.load(f) == s == {"studio_lang": "de", "robot_lang": "en", "mic_enabled": False}
+    assert ss.load(f) == s == {**ss.DEFAULT, "studio_lang": "de", "robot_lang": "en", "mic_enabled": False}
     for bad in ({"studio_lang": "fr"}, {"robot_lang": "it"}, {"mic_enabled": "yes"}):
         with pytest.raises(ValueError):
             ss.save(bad, f)

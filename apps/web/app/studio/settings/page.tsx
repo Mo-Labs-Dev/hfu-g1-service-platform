@@ -6,7 +6,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { apiBase } from "@/lib/g1api";
 import { StudioLang, setLang } from "@/lib/i18n";
 
-type Settings = { studio_lang: StudioLang; robot_lang: "auto" | "en" | "de"; mic_enabled: boolean };
+type Settings = {
+  studio_lang: StudioLang; robot_lang: "auto" | "en" | "de"; mic_enabled: boolean;
+  space_enabled?: boolean; space_standing_m?: number; space_moving_m?: number;
+};
 type Speaker = { volume: number | null; error: string };
 type Mic = { running: boolean; enabled: boolean; status: string };
 type CamSource = "off" | "head" | "webcam";
@@ -300,6 +303,44 @@ export default function SettingsPage() {
         </Card>
 
         {/* G1 language */}
+        <Card icon="✋" title="Personal space" sub="G1 kindly asks people who come too close to keep their distance">
+          {s && (
+            <div className="space-y-4">
+              <button
+                onClick={() => void save({ space_enabled: !(s.space_enabled ?? true) })}
+                className="flex w-full items-center gap-4 rounded-lg border border-[#e0e3e1] bg-[#f6f8f7] p-4 text-left"
+              >
+                <span className={`relative inline-block h-8 w-14 shrink-0 rounded-full transition-colors ${(s.space_enabled ?? true) ? "bg-[#009b77]" : "bg-[#c6ccd1]"}`}>
+                  <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${(s.space_enabled ?? true) ? "left-7" : "left-1"}`} />
+                </span>
+                <span className="text-[15px] font-semibold text-[#1f2a24]">
+                  {(s.space_enabled ?? true) ? "On – G1 says it and the visitor app shows a full page" : "Off – no distance reminders"}
+                </span>
+              </button>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {([["space_standing_m", "While G1 stands and talks"], ["space_moving_m", "While G1 walks, moves its arms or dances"]] as const).map(([key, label]) => (
+                  <label key={key} className="block">
+                    <span className="mb-1 block text-[13px] font-semibold text-[#4b5a52]">{label}</span>
+                    <select
+                      value={String(s[key] ?? (key === "space_moving_m" ? 2 : 1))}
+                      onChange={(e) => void save({ [key]: Number(e.target.value) } as Partial<Settings>)}
+                      className="w-full rounded-lg border border-[#d5dad7] bg-white px-3 py-2.5 text-[15px]"
+                    >
+                      {[0.5, 1, 1.5, 2, 2.5, 3, 4].map((m) => (
+                        <option key={m} value={String(m)}>{`keep ${m} m away`}</option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+              <p className="text-[13px] leading-relaxed text-[#5f6b65]">
+                Distance comes from the Greeter webcam (Greeter must be on). It is a friendly reminder, never a safety function –
+                G1&apos;s own stop rules and the remote stay in charge. While standing, keep it small so visitors can still talk to G1.
+              </p>
+            </div>
+          )}
+        </Card>
+
         <Card icon="🗣️" title="G1 language" sub="The language G1 answers and greets in">
           {!s ? (
             <p className="text-[13px] text-[#657078]">Loading…</p>

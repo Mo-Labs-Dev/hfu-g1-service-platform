@@ -69,7 +69,10 @@ def _runner():
 async def shows_list():
     from app.services import destinations_service
     try:
-        dests = [{"name": d["name"], "title": d.get("title_en") or d["name"]} for d in destinations_service.list_all()]
+        dests = [{"name": d["name"], "title": d.get("title_en") or d["name"], "title_de": d.get("title_de", ""),
+                  "info_updated": d.get("info_updated", ""), "photo": d.get("photo", ""),
+                  **{k: d.get(k, "") for k in destinations_service.INFO_FIELDS}}
+                 for d in destinations_service.list_all()]
     except Exception:
         dests = []
     shows = show_service.load_shows()
@@ -149,6 +152,16 @@ async def shows_next(body: PinBody):
     _pin(body.pin)
     try:
         return _runner().next()
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+
+
+@router.post("/api/shows/continue")
+async def shows_continue():
+    """Visitor app: Continue at a "Wait for operator" block (questions at a place). No PIN - it only
+    works while the show waits there; G1's own safety checks run before every motion step."""
+    try:
+        return _runner().guest_next()
     except RuntimeError as exc:
         raise HTTPException(409, str(exc))
 

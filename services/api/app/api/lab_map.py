@@ -1,8 +1,11 @@
 """Lab map API: Session 03 map, routes/tours/stops in map frame, HOME, live G1 pose."""
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Response
+import os
+
+from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app.services import content_service, robot_hub
@@ -295,6 +298,55 @@ async def save_destination(body: DestinationBody):
     item = _edit_errors(lambda: dest.upsert(body.model_dump(exclude={"pin"})))
     await _changed("destinations")
     return item
+
+
+class PlaceInfoBody(BaseModel):
+    pin: str = ""
+    about_en: str = ""
+    about_de: str = ""
+    safety_en: str = ""
+    safety_de: str = ""
+    contact: str = ""
+
+
+@router.put("/destinations/{name}/info")
+async def save_place_info(name: str, body: PlaceInfoBody):
+    """Shows & Missions -> Places: what happens at this place (G1 explains it on a tour)."""
+    _pin(body.pin)
+    item = _edit_errors(lambda: dest.update_info(name, body.model_dump(exclude={"pin"})))
+    await _changed("destinations")
+    return item
+
+
+@router.post("/destinations/{name}/photo")
+async def upload_place_photo(name: str, pin: str = Form(""), file: UploadFile = File(...)):
+    """Photo of the place - Studio Places and the visitor app (Lab Guide) show it."""
+    _pin(pin)
+    data = await file.read()
+    try:
+        item = await run_in_threadpool(dest.save_photo, name, data)
+    except KeyError:
+        raise HTTPException(404, f"Unknown place '{name}'")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    await _changed("destinations")
+    return item
+
+
+@router.delete("/destinations/{name}/photo")
+async def delete_place_photo(name: str, pin: str = ""):
+    _pin(pin)
+    item = _edit_errors(lambda: dest.delete_photo(name))
+    await _changed("destinations")
+    return item
+
+
+@router.get("/destinations/{name}/photo.jpg")
+async def place_photo(name: str):
+    p = dest.photo_path(name)
+    if not os.path.isfile(p):
+        raise HTTPException(404, "No photo")
+    return FileResponse(p, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
 
 
 @router.delete("/destinations/{name}")

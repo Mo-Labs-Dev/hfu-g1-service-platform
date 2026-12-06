@@ -3,6 +3,7 @@
   studio_lang   "en" | "de"          language of the Studio pages (all users)
   robot_lang    "auto" | "en" | "de" language G1 answers in ("auto" = the visitor's language)
   mic_enabled   bool                 "Hey G1" microphone on/off (kept after a restart)
+  space_*       personal space: on/off, distance while standing / while moving (m)
   G1 speaker volume lives on the robot itself (voice bridge GET/POST /volume).
 """
 from __future__ import annotations
@@ -13,7 +14,9 @@ import threading
 
 _DATA = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data"))
 FILE = os.path.join(_DATA, "studio_settings.json")
-DEFAULT = {"studio_lang": "en", "robot_lang": "auto", "mic_enabled": True}
+DEFAULT = {"studio_lang": "en", "robot_lang": "auto", "mic_enabled": True,
+           # personal space: G1 asks people (and the app shows a full page) to keep this distance
+           "space_enabled": True, "space_standing_m": 1.0, "space_moving_m": 2.0}
 _lock = threading.Lock()
 
 
@@ -31,6 +34,19 @@ def clean(change: dict) -> dict:
         if not isinstance(change["mic_enabled"], bool):
             raise ValueError("mic_enabled must be true or false")
         out["mic_enabled"] = change["mic_enabled"]
+    if "space_enabled" in change:
+        if not isinstance(change["space_enabled"], bool):
+            raise ValueError("space_enabled must be true or false")
+        out["space_enabled"] = change["space_enabled"]
+    for k in ("space_standing_m", "space_moving_m"):
+        if k in change:
+            try:
+                v = round(float(change[k]), 1)
+            except (TypeError, ValueError):
+                raise ValueError(f"{k} must be a number")
+            if not 0.5 <= v <= 4.0:
+                raise ValueError(f"{k} must be between 0.5 and 4 m")
+            out[k] = v
     return out
 
 

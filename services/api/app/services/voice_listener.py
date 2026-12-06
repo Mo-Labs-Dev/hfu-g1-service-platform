@@ -37,8 +37,13 @@ class Segmenter:
     """Cuts speech out of a continuous 16 kHz stream with an adaptive noise floor."""
 
     def __init__(self, start_db: float = 10.0, stop_db: float = 6.0, start_frames: int = 4,
-                 end_frames: int = 25, preroll_frames: int = 10, max_s: float = 10.0, min_s: float = 0.4):
+                 end_frames: int = 25, preroll_frames: int = 10, max_s: float = 10.0, min_s: float = 0.4,
+                 min_start_db: float | None = None):
         self.start_db, self.stop_db = start_db, stop_db
+        # absolute minimum: in a very quiet room (floor -60 dB) tiny noises must not count as speech
+        self.min_start_db = float(os.getenv("G1_MIC_MIN_DB", "-52")) if min_start_db is None else min_start_db
+        self.peak_db, self.peak_t = -99.0, 0.0     # loudest frame of the last seconds (tuning)
+        self.last_level_db = None                  # loudness of the last utterance
         self.start_frames, self.end_frames = start_frames, end_frames
         self.max_frames, self.min_frames = int(max_s * RATE / FRAME), int(min_s * RATE / FRAME)
         self.floor = -50.0
@@ -55,12 +60,16 @@ class Segmenter:
     def feed(self, frame: np.ndarray):
         """One 30 ms frame -> a finished utterance (np.int16) or None."""
         db = self.level(frame)
+        now = time.monotonic()
+        if db > self.peak_db or now - self.peak_t > 10:
+            self.peak_db, self.peak_t = db, now
+        start_at = max(self.floor + self.start_db, self.min_start_db)
         if self.active is None:
             if db < self.floor + self.start_db:            # learn the room only while nobody talks
                 # (never below -60 dB: digital silence between packets must not make it hyper-sensitive)
                 self.floor = max(-60.0, 0.95 * self.floor + 0.05 * db)
             self.pre.append(frame)
-            self.loud = self.loud + 1 if db > self.floor + self.start_db else 0
+            self.loud = self.loud + 1 if db > start_at else 0
             if self.loud >= self.start_frames:
                 self.active = list(self.pre)
                 self.quiet = 0
@@ -72,7 +81,11 @@ class Segmenter:
             self.loud = 0
             self.pre.clear()
             speech = len(seg) - self.quiet
-            return np.concatenate(seg) if speech >= self.min_frames else None
+            if speech < self.min_frames:
+                return None
+            levels = sorted(self.level(f) for f in seg)
+            self.last_level_db = round(levels[int(len(levels) * 0.9)], 1)
+            return np.concatenate(seg)
         return None
 
 
@@ -108,18 +121,31 @@ def split_wake(text: str) -> tuple[bool, str]:
 PROMPT = "The robot is called G1. Hey G1, Hallo G1."
 
 
+def boost(audio: np.ndarray, target_rms: float = 0.08, max_gain: float = 30.0) -> np.ndarray:
+    """G1's head mic is quiet (speech at 1 m ~ -45 dB): bring the voice to a normal level before
+    Whisper (float -1..1). Gain is limited so pure noise is not blown up endlessly."""
+    x = audio.astype(np.float32) / 32768.0
+    if not len(x):
+        return x
+    rms = float(np.sqrt(np.mean(x ** 2)))
+    gain = min(max_gain, target_rms / max(rms, 1e-6))
+    return np.clip(x * max(1.0, gain), -1.0, 1.0)
+
+
 def is_hallucination(text: str) -> bool:
-    """Typical Whisper inventions on noise: the prompt itself, or a phrase repeated over and over."""
+    """Typical Whisper inventions on noise: the prompt itself, only the name, or a phrase repeated."""
     t = normalise(text)
     if not t:
         return True
     if t in {"hfu lab yaskawa robot", "thank you for watching", "thanks for watching",
-             "untertitel im auftrag des zdf", "you", "the robot is called g1"}:
+             "untertitel im auftrag des zdf", "you", "the robot is called g1", "g1", "g 1", "gee one"}:
+        return True
+    if "robot is called g1" in t:                 # the prompt "heard back" on near silence
         return True
     words = t.split()
-    for n in (1, 2, 3):
+    for n, limit in ((1, 4), (2, 3), (3, 3)):    # "hello g1 hello g1 hello g1"
         grams = [" ".join(words[i:i + n]) for i in range(0, len(words) - n + 1)]
-        if grams and max(grams.count(g) for g in set(grams)) >= 4:
+        if grams and max(grams.count(g) for g in set(grams)) >= limit:
             return True
     return False
 
@@ -154,6 +180,22 @@ class VoiceListener:
         self.free_turns = 0                                   # turns without wake word in this talk
         self.forced_lang = lambda: None                       # Settings: G1 always answers in this language
         self.MAX_FREE_TURNS = 4
+        self.thinking = False                                 # head light: blue while answering
+        self.light = lambda state: None                       # head light (set in start())
+
+    # ---------------------------------------------------------------- head light
+    def light_state(self) -> str:
+        if self.thinking:
+            return "thinking"
+        if self.state.get("enabled") and self.clock() < self.talk_until:
+            return "listening"
+        return "idle"
+
+    def show_light(self) -> None:
+        try:
+            self.light(self.light_state())
+        except Exception:
+            pass
 
     # ---------------------------------------------------------------- G1's own voice
     @property
@@ -219,6 +261,7 @@ class VoiceListener:
     def _open_conversation(self, seconds: float | None = None) -> None:
         self.talk_until = max(self.mute_until, self.clock()) + (seconds or self.conversation_s)
         self.state["conversation"] = True
+        self.show_light()
 
     # ---------------------------------------------------------------- audio in
     def on_audio(self, pcm: np.ndarray) -> None:
@@ -312,6 +355,8 @@ class VoiceListener:
             return
         self.state["last_command"] = command
         self.state["last_wait_to_answer_s"] = round(self.clock() - t_end, 2)
+        self.thinking = True
+        self.show_light()
         try:
             reply, speak_s = self.dispatch(command, lang)
         except Exception as exc:
@@ -319,6 +364,8 @@ class VoiceListener:
             reply, speak_s = (f"Entschuldigung, das ging nicht: {exc}" if lang == "de"
                               else f"Sorry, that did not work: {exc}"), 0.0
             self.say(reply, lang)
+        finally:
+            self.thinking = False
         self.state["last_reply"] = reply
         self.state["last_turn_at"] = self.clock()
         self.remember_reply(reply)
@@ -374,6 +421,77 @@ def _mic_thread(listener: VoiceListener, stop: threading.Event) -> None:
 _listener: VoiceListener | None = None
 
 
+def _make_router():
+    """G1 brain v2 (skill_router) with the real model and the real, checked services.
+    G1_BRAIN_ROUTER=0 -> old keyword handling only."""
+    if os.getenv("G1_BRAIN_ROUTER", "1") == "0":
+        return None
+    import json as _json
+    import urllib.request as _url
+
+    from app.services import destinations_service, robot_hub, skill_router
+    from app.services.interaction_service import OLLAMA_MODEL, OLLAMA_URL
+
+    def llm(system: str, text: str) -> str:
+        body = {"model": OLLAMA_MODEL, "stream": False, "think": False, "keep_alive": "60m",
+                "messages": [{"role": "system", "content": system},
+                             {"role": "user", "content": "/no_think\n" + text}],
+                "format": {"type": "object", "properties": {"skill": {"type": "string", "enum": list(skill_router.SKILLS)},
+                                                            "target": {"type": "string"}},
+                           "required": ["skill", "target"]},
+                "options": {"temperature": 0.0, "num_predict": 40, "num_ctx": 2048}}
+        req = _url.Request(f"{OLLAMA_URL}/api/chat", _json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with _url.urlopen(req, timeout=float(os.getenv("G1_BRAIN_ROUTER_TIMEOUT", "4"))) as r:
+            return _json.loads(r.read())["message"]["content"]
+
+    class Actions:
+        def destinations(self):
+            return destinations_service.list_all()
+
+        def dances(self):
+            try:
+                from app.services import dance_service
+                return dance_service.all_dances()
+            except Exception:
+                return []
+
+        def goto(self, name, lang):
+            try:
+                d = destinations_service.get(name)
+            except KeyError:
+                return False, f"unknown destination {name}"
+            payload = {k: d.get(k) for k in ("x", "y", "yaw", "name", "title_en", "title_de", "arrival_en", "arrival_de")}
+            payload["lang"] = lang
+            try:
+                code, data = robot_hub.guide_goto(payload)
+            except Exception as exc:
+                return False, str(exc)
+            return code < 400, (data or {}).get("detail", "") if isinstance(data, dict) else ""
+
+        def dance(self, name):
+            try:
+                from app.services import dance_service
+                names = [d["name"] for d in dance_service.all_dances()]
+                dance_service.get().start(name or (names[0] if names else ""))
+                return True, ""
+            except Exception as exc:
+                return False, str(exc)
+
+        def gesture(self, key):
+            try:
+                code, data = robot_hub.post_json(f"{robot_hub.TELEOP}/api/teleop/voice/gesture", {"gesture": key}, timeout=4)
+            except Exception as exc:
+                return False, str(exc)
+            return code < 400, (data or {}).get("detail", "") if isinstance(data, dict) else ""
+
+        def look(self, text, lang):
+            code, data = robot_hub.vision_describe(text, lang)
+            return (data or {}).get("answer", "") if code < 400 else ("Ich kann gerade nichts sehen." if lang == "de"
+                                                                    else "I can't see right now.")
+
+    return skill_router.Router(llm, Actions())
+
+
 def get() -> VoiceListener | None:
     return _listener
 
@@ -393,8 +511,19 @@ def start(loop) -> VoiceListener | None:
     model_holder = {}
 
     def _load():
-        """GPU if this machine's CTranslate2 has CUDA (more accurate model, ~1 s), else CPU with
-        all fast cores (base model)."""
+        """1) Thor GPU through PyTorch (whisper_gpu, < 1 s, large-v3-turbo), 2) CTranslate2 with CUDA,
+        3) CPU with all fast cores (base model). A failing GPU load never stops the microphone."""
+        from app.services import whisper_gpu
+        if whisper_gpu.available():
+            try:
+                hf = whisper_gpu.HFWhisper()
+                model_holder["hf"] = hf
+                model_holder["m"] = hf
+                model_holder["desc"] = f"{hf.name.split('/')[-1]}, GPU (PyTorch)"
+                return
+            except Exception as exc:
+                model_holder["gpu_error"] = str(exc)[:200]
+                print(f"[voice] GPU Whisper failed, using CPU: {exc}")
         from faster_whisper import WhisperModel
         try:
             import ctranslate2
@@ -418,10 +547,18 @@ def start(loop) -> VoiceListener | None:
         hint = _listener.lang_hint if (_listener is not None and _listener.clock() < _listener.talk_until) else None
         kw = dict(beam_size=1, condition_on_previous_text=False, vad_filter=False, without_timestamps=True,
                   language=hint, initial_prompt=PROMPT)
+        x = boost(audio)                          # quiet head mic -> normal speech level
+        if "hf" in model_holder:                  # Thor GPU
+            text, lang = model_holder["hf"].transcribe(x, language=hint)
+            if is_hallucination(text):
+                text = ""
+            if _listener is not None and text:
+                _listener.lang_hint = lang
+            return text, lang
         try:
-            segs, info = model_holder["m"].transcribe(audio.astype(np.float32) / 32768.0, hotwords="G1", **kw)
+            segs, info = model_holder["m"].transcribe(x, hotwords="G1", **kw)
         except TypeError:                         # older faster-whisper without hotwords
-            segs, info = model_holder["m"].transcribe(audio.astype(np.float32) / 32768.0, **kw)
+            segs, info = model_holder["m"].transcribe(x, **kw)
         # drop what Whisper invents on noise / silence (low confidence, "no speech")
         segs = [sg for sg in segs if not (getattr(sg, "no_speech_prob", 0) > 0.6 and getattr(sg, "avg_logprob", 0) < -0.7)
                 and getattr(sg, "avg_logprob", 0) > -1.2]
@@ -447,12 +584,29 @@ def start(loop) -> VoiceListener | None:
                    "tour", "führ", "bring mich", "zeig mir den weg", "wo ist", "rundgang", "führung")
     look_words = ("what do you see", "what can you see", "what is this", "was siehst du", "was ist das")
 
+    try:
+        router = _make_router()
+    except Exception as exc:                        # never let the brain break the microphone
+        print(f"[voice] brain router off: {exc}")
+        router = None
+
     def dispatch(command: str, lang: str):
         de = lang == "de"
         out = task_runner.handle(command, lang)
         if out.get("handled"):
             say(out["reply"], lang)
             return out["reply"], 0.0
+        if router is not None:                      # G1 brain v2: the local model picks the skill
+            try:
+                res = router.handle(command, lang)
+            except Exception as exc:
+                res = {"handled": False, "error": str(exc)}
+            if _listener is not None:
+                _listener.state["last_skill"] = res.get("skill", "chat")
+            if res.get("handled"):
+                if res.get("say", True):
+                    say(res["reply"], lang)
+                return res["reply"], float(res.get("speak_s", 0.0))
         if any(w in command for w in guide_words):
             try:
                 routes = robot_hub.routes()
@@ -516,9 +670,19 @@ def start(loop) -> VoiceListener | None:
         try:
             transcribe(np.zeros(RATE // 2, np.int16))
             _listener.state["model"] = f"ready ({model_holder.get('desc')})"
+            if model_holder.get("gpu_error"):
+                _listener.state["gpu_error"] = model_holder["gpu_error"]
         except Exception as exc:
             _listener.state["model"] = f"error: {exc}"
     threading.Thread(target=preload, daemon=True, name="g1-whisper-load").start()
+
+    from app.services.head_light import light as head_light
+
+    def light_loop():                              # conversation window ends -> back to idle
+        _listener.light = lambda state: head_light.set(state, ttl=15.0)
+        while not stop.wait(0.5):
+            _listener.show_light()
+    threading.Thread(target=light_loop, daemon=True, name="g1-head-light-loop").start()
     threading.Thread(target=_listener.worker, daemon=True, name="g1-voice").start()
     threading.Thread(target=_mic_thread, args=(_listener, stop), daemon=True, name="g1-mic").start()
     return _listener

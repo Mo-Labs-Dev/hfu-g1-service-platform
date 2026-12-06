@@ -310,6 +310,11 @@ class Greeter:
         state = self.io.brain_state()
         if state in BUSY_STATES:
             return f"G1 is busy ({state})", False
+        try:
+            if getattr(self.io, "moving", None) and self.io.moving():
+                return "G1 is walking - no greeting", False
+        except Exception:
+            pass
         return ("would greet now" if s["mode"] == "watch" else "greeting"), True
 
     def _greet(self, s, now, jpeg, p):
@@ -387,6 +392,11 @@ class RealIO:
             return (b.snapshot() or {}).get("state", "unknown") if b else "unknown"
         except Exception:
             return "unknown"
+
+    def moving(self) -> bool:
+        """Walked with the remote / operator joystick (not only guide or show)."""
+        from app.services.motion_watch import watch
+        return watch.moving()
 
     def say(self, text: str, lang: str) -> None:
         from app.services.brain_service import RobotHw

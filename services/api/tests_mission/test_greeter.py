@@ -301,3 +301,15 @@ def test_live_frame_reuses_fresh_greeter_picture(monkeypatch):
     seen = []
     monkeypatch.setattr(gs.urllib.request, "urlopen", lambda url, timeout: (seen.append(url), R())[1])
     assert gs.live_frame() == b"new" and seen == ["http://cam:8771/snapshot"]
+
+
+def test_no_greeting_while_walked_with_the_remote():
+    g, io, step, s = make()
+    io.walking = True
+    io.moving = lambda: io.walking
+    io.result = yolo(CLOSE)
+    step(0.4, 10)
+    assert io.said == [] and "walking" in g.snapshot()["status"]
+    io.walking = False                                       # stopped: the person still there gets greeted
+    step(0.4, 2)
+    assert len(io.said) == 1

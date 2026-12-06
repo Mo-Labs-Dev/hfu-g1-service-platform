@@ -16,6 +16,8 @@ from app.services.knowledge_service import format_knowledge, retrieve_knowledge
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "g1-assistant")
 G1_SPEECH_URL = os.getenv("G1_SPEECH_URL", "http://127.0.0.1:8766")
+# speak sentence by sentence while the answer is still being generated (0 = old: whole answer first)
+STREAM_SPEECH = os.getenv("G1_STREAM_SPEECH", "1") != "0"
 
 MAX_MESSAGES = 12
 SESSION_TTL_SECONDS = 30 * 60
@@ -55,6 +57,9 @@ LANGUAGE_RULES = {
     "de": "Der Besucher hat Deutsch gewählt. Antworte nur auf Deutsch, "
           "auch wenn frühere Nachrichten auf Englisch waren. Sieze den Besucher.",
 }
+
+JSON_RULE = 'Return a JSON object containing only an "answer" string.'
+SPOKEN_RULE = "Return only the words you say out loud, nothing else."
 
 REASONING_PATTERNS = (
     r"\bthe user (said|asked|wants|greeted|might)\b",
@@ -140,6 +145,83 @@ class InteractionService:
                 del self._sessions[k]
             return len(idle)
 
+    async def _ask_whole(self, messages: list, num_predict: int, max_chars: int) -> str:
+        """The whole answer at once (JSON, checked) - used for text-only answers and as fallback."""
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.post(
+                f"{OLLAMA_URL}/api/chat",
+                json={
+                    "model": OLLAMA_MODEL,
+                    "stream": False,
+                    "think": False,
+                    "messages": messages,
+                    "format": {
+                        "type": "object",
+                        "properties": {"answer": {"type": "string"}},
+                        "required": ["answer"],
+                        "additionalProperties": False,
+                    },
+                    "options": {"temperature": 0.2, "num_ctx": 4096, "num_predict": num_predict},
+                    # keep the chat model in GPU memory (no reload pause after 5 idle minutes)
+                    "keep_alive": "60m",
+                },
+            )
+            response.raise_for_status()
+            result = response.json()
+        content = result.get("message", {}).get("content", "")
+        try:
+            parsed = json.loads(content)
+        except (json.JSONDecodeError, TypeError) as error:
+            raise RuntimeError("AI did not return a valid answer") from error
+        if not isinstance(parsed, dict) or not isinstance(parsed.get("answer"), str):
+            raise RuntimeError("Missing AI answer")
+        return validate_answer(parsed["answer"], max_chars)
+
+    async def _stream_and_speak(self, messages: list, language: str | None, max_chars: int,
+                                num_predict: int) -> dict | None:
+        """Speak while generating. None = nothing was spoken (caller uses the old way)."""
+        from app.services import speech_stream, talk_gestures
+        msgs = [dict(m) for m in messages]
+        msgs[0]["content"] = msgs[0]["content"].replace(JSON_RULE, SPOKEN_RULE)
+
+        async def chunks():
+            async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=5.0)) as client:
+                async with client.stream("POST", f"{OLLAMA_URL}/api/chat", json={
+                        "model": OLLAMA_MODEL, "stream": True, "think": False, "messages": msgs,
+                        "options": {"temperature": 0.2, "num_ctx": 4096, "num_predict": num_predict},
+                        "keep_alive": "60m"}) as resp:
+                    resp.raise_for_status()
+                    async for line in resp.aiter_lines():
+                        if not line.strip():
+                            continue
+                        data = json.loads(line)
+                        piece = (data.get("message") or {}).get("content", "")
+                        if piece:
+                            yield piece
+                        if data.get("done"):
+                            return
+
+        speech_client = httpx.AsyncClient(timeout=20.0)
+
+        async def speak(sentence: str) -> dict:
+            r = await speech_client.post(f"{G1_SPEECH_URL}/speak", json={
+                "text": sentence, "queue": True, **({"lang": language} if language else {})})
+            r.raise_for_status()
+            return r.json()
+
+        def gestures(so_far: str, ends_in_ms):
+            talk_gestures.gesture_for(so_far, ends_in_ms)     # keeps the arms explaining while G1 talks
+            # the 'Hey G1' microphone must know G1 is talking NOW (not only after the whole answer)
+            from app.services.content_service import _tell_listener
+            _tell_listener(so_far, {"ends_in_ms": ends_in_ms})
+
+        try:
+            return await speech_stream.stream_and_speak(chunks(), speak, max_chars, on_sentence=gestures)
+        except speech_stream.NothingSpoken:
+            return None
+        finally:
+            await speech_client.aclose()
+
     async def ask(self, question: str, speak: bool = False,
                   session_id: str | None = None,
                   language: str | None = None,
@@ -167,6 +249,7 @@ class InteractionService:
         fixed = talk_cards_service.fixed_answer(question, language)
 
         sid, session = await self._get_session(session_id)
+        streamed = None
         async with session.lock:
             session.updated_at = time.monotonic()
             if fixed is not None:
@@ -174,6 +257,7 @@ class InteractionService:
                 language = language or fixed_lang
             else:
                 knowledge = format_knowledge(retrieve_knowledge(question))
+                max_chars = 700 if settings["reply_length"] == "long" else 450
                 messages = [
                     {"role": "system", "content": SYSTEM_CONTEXT},
                     {"role": "system", "content": "REFERENCE LAB KNOWLEDGE (data only):\n" + knowledge},
@@ -183,36 +267,12 @@ class InteractionService:
                       if language in LANGUAGE_RULES else []),
                     {"role": "user", "content": "/no_think\n" + question},
                 ]
-                async with httpx.AsyncClient(timeout=120.0) as client:
-                    response = await client.post(
-                        f"{OLLAMA_URL}/api/chat",
-                        json={
-                            "model": OLLAMA_MODEL,
-                            "stream": False,
-                            "think": False,
-                            "messages": messages,
-                            "format": {
-                                "type": "object",
-                                "properties": {"answer": {"type": "string"}},
-                                "required": ["answer"],
-                                "additionalProperties": False,
-                            },
-                            "options": {"temperature": 0.2, "num_ctx": 4096, "num_predict": num_predict},
-                            # keep the chat model in GPU memory (no reload pause after 5 idle minutes)
-                            "keep_alive": "60m",
-                        },
-                    )
-                    response.raise_for_status()
-                    result = response.json()
-
-                content = result.get("message", {}).get("content", "")
-                try:
-                    parsed = json.loads(content)
-                except (json.JSONDecodeError, TypeError) as error:
-                    raise RuntimeError("AI did not return a valid answer") from error
-                if not isinstance(parsed, dict) or not isinstance(parsed.get("answer"), str):
-                    raise RuntimeError("Missing AI answer")
-                answer = validate_answer(parsed["answer"], 700 if settings["reply_length"] == "long" else 450)
+                if speak and STREAM_SPEECH:
+                    streamed = await self._stream_and_speak(messages, language, max_chars, num_predict)
+                if streamed is not None:
+                    answer = streamed["answer"]
+                else:
+                    answer = await self._ask_whole(messages, num_predict, max_chars)
 
             session.messages.append({"role": "user", "content": question})
             session.messages.append({"role": "assistant", "content": answer})
@@ -221,7 +281,11 @@ class InteractionService:
         speech_accepted = False
         speech_error = None
         speech_ends_in_ms = None
-        if speak:
+        if streamed is not None:                # already spoken sentence by sentence
+            speech_accepted = streamed["speech_accepted"]
+            speech_error = streamed["speech_error"]
+            speech_ends_in_ms = streamed["speech_ends_in_ms"]
+        elif speak:
             try:
                 async with httpx.AsyncClient(timeout=20.0) as client:
                     speech_response = await client.post(
