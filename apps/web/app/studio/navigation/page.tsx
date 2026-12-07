@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import MapChooser from "@/components/studio/MapChooser";
 
 type SlamMap = {
   connected: boolean;
@@ -613,6 +614,8 @@ export default function NavigationPage() {
           </span>
         </div>
       </div>
+
+      <MapChooser />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <div className="border border-[#dfe3e1] bg-white p-5">

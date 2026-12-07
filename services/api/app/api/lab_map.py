@@ -357,6 +357,65 @@ async def delete_destination(name: str, pin: str = ""):
     return {"ok": True}
 
 
+# ------------------------------------------------------------------ map chooser (Navigation page)
+class MapNoteBody(BaseModel):
+    pin: str = ""
+    title: str = ""
+    note: str = ""
+    recommended: bool = False
+
+
+class MapUseBody(BaseModel):
+    pin: str = ""
+    name: str
+
+
+@router.get("/maps")
+async def maps_overview():
+    from app.services import map_choice_service as mc
+    return await run_in_threadpool(mc.overview)
+
+
+@router.get("/maps/{name}/preview.png")
+async def map_preview(name: str):
+    from app.services import map_choice_service as mc
+    p = await run_in_threadpool(mc.preview_path, name)
+    if not p:
+        raise HTTPException(404, "No preview for this map")
+    return FileResponse(p, media_type="image/png", headers={"Cache-Control": "no-cache"})
+
+
+@router.put("/maps/{name}/note")
+async def map_note(name: str, body: MapNoteBody):
+    from app.services import map_choice_service as mc
+    _pin(body.pin)
+    try:
+        return mc.save_note(name, body.model_dump(exclude={"pin"}))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.post("/maps/use")
+async def map_use(body: MapUseBody):
+    """Switch the map G1 walks on (same as g1_map_use.sh). Studio restarts at the end."""
+    from app.services import map_choice_service as mc
+    _pin(body.pin)
+    if body.name not in [m["name"] for m in (await run_in_threadpool(mc.overview))["maps"]]:
+        raise HTTPException(404, f"No map {body.name} on the robot")
+    try:
+        return await run_in_threadpool(mc.switcher.start, body.name, mc.busy_reason)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+
+
+@router.get("/maps/switch")
+async def map_switch_status():
+    from app.services import map_choice_service as mc
+    return mc.switcher.status()
+
+
 @router.get("/guide")
 async def guide_status():
     """Running guide / autonomous walk (incl. the planned path) for the Lab Map."""
