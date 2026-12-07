@@ -16,6 +16,34 @@ function SlowTicker({ fps = 20 }: { fps?: number }) {
   return null;
 }
 
+// Colours of the real Unitree G1 (official photo): gunmetal-silver shells almost everywhere,
+// black head / neck + waist joint / wrists / hands / ankles / feet, light blue-white face ring.
+const SILVER = new THREE.MeshStandardMaterial({ color: "#a9afb5", metalness: 0.55, roughness: 0.28 });
+const DARK = new THREE.MeshStandardMaterial({ color: "#16191b", metalness: 0.3, roughness: 0.45 });
+const HEAD = new THREE.MeshStandardMaterial({ color: "#0c0e10", metalness: 0.45, roughness: 0.15 });
+const RUBBER = new THREE.MeshStandardMaterial({ color: "#141618", metalness: 0.05, roughness: 0.8 });
+
+function materialFor(name: string): THREE.Material {
+  if (name.includes("head")) return HEAD;
+  if (name.includes("rubber_hand") || name.includes("ankle")) return RUBBER;              // hands, ankles + feet
+  const dark = ["waist_yaw", "waist_roll", "wrist_pitch", "wrist_yaw", "logo"];
+  if (dark.some((k) => name.includes(k))) return DARK;                                     // waist joint, wrist bands
+  return SILVER;                       // torso, pelvis, hips, thighs, knees, shins, shoulders, arms, forearms
+}
+
+/** The blue light ring around G1's face visor. Model frame (x forward, z up): the head spans
+ *  x -0.216..-0.076, y +-0.078, z 1.117..1.323 (read from g1.glb), so the ring sits on the face front. */
+function FaceRing() {
+  return (
+    <group position={[-0.074, 0, 1.222]} scale={[1, 1, 1.3]}>
+      <mesh rotation={[0, Math.PI / 2, 0]}>
+        <torusGeometry args={[0.066, 0.0055, 8, 48]} />
+        <meshStandardMaterial color="#bfeeff" emissive="#8fe3ff" emissiveIntensity={2.4} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
 function Robot() {
   const rotatingGroup = useRef<THREE.Group>(null);
   const { scene } = useGLTF("/models/g1.glb");
@@ -27,48 +55,7 @@ function Robot() {
       object.castShadow = true;
       object.receiveShadow = true;
 
-      const name = object.name.toLowerCase();
-
-      // Dark mechanical parts
-      if (
-        name.includes("hip") ||
-        name.includes("knee") ||
-        name.includes("ankle") ||
-        name.includes("waist") ||
-        name.includes("shoulder") ||
-        name.includes("elbow") ||
-        name.includes("wrist") ||
-        name.includes("rubber_hand") ||
-        name.includes("pelvis")
-      ) {
-        object.material = new THREE.MeshStandardMaterial({
-          color: "#30363a",
-          roughness: 0.42,
-          metalness: 0.5,
-        });
-      }
-
-      // Metallic body
-      if (
-        name.includes("torso") ||
-        name.includes("upper") ||
-        name.includes("lower")
-      ) {
-        object.material = new THREE.MeshStandardMaterial({
-          color: "#b8bec2",
-          roughness: 0.3,
-          metalness: 0.6,
-        });
-      }
-
-      // Head
-      if (name.includes("head")) {
-        object.material = new THREE.MeshStandardMaterial({
-          color: "#343a3e",
-          roughness: 0.35,
-          metalness: 0.55,
-        });
-      }
+      object.material = materialFor(object.name.toLowerCase());
     });
   }, [scene]);
 
@@ -82,7 +69,10 @@ function Robot() {
   return (
     <group ref={rotatingGroup} position={[0, -0.78, 0]}>
       <group rotation={[-Math.PI / 2, 0, 0]}>
-        <primitive object={scene} scale={1.25} />
+        <group scale={1.25}>
+          <primitive object={scene} />
+          <FaceRing />
+        </group>
       </group>
     </group>
   );
@@ -118,7 +108,21 @@ function webglAvailable(): boolean {
   }
 }
 
+// Start page: the still G1 picture (fast, never lags). The 3D model below stays available:
+// set NEXT_PUBLIC_G1_3D_MODEL=1 to show the turning 3D robot again.
 export default function G1Model() {
+  if (process.env.NEXT_PUBLIC_G1_3D_MODEL !== "1") {
+    return (
+      <div className="flex h-full w-full items-center justify-center">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/g1-robot.png" alt="Unitree G1" className="max-h-[80%] max-w-[80%] object-contain" />
+      </div>
+    );
+  }
+  return <G1Model3D />;
+}
+
+function G1Model3D() {
   const [gl, setGl] = useState<boolean | null>(null);
   const [light, setLight] = useState(false);          // software 3D -> light mode (no shadows, 1x pixels)
   useEffect(() => {
@@ -172,12 +176,12 @@ export default function G1Model() {
           intensity={0.8}
         />
 
-        {/* BLUE UNDERGLOW */}
+        {/* BLUE UNDERGLOW (soft - the robot keeps its real silver colour) */}
 
         <pointLight
           position={[-0.45, -1.25, 0.65]}
           color="#008cff"
-          intensity={12}
+          intensity={3}
           distance={3.5}
           decay={2}
         />
@@ -185,7 +189,7 @@ export default function G1Model() {
         <pointLight
           position={[0.45, -1.25, 0.65]}
           color="#008cff"
-          intensity={12}
+          intensity={3}
           distance={3.5}
           decay={2}
         />
@@ -193,7 +197,7 @@ export default function G1Model() {
         <pointLight
           position={[0, -0.75, -0.4]}
           color="#005eff"
-          intensity={7}
+          intensity={2}
           distance={3}
           decay={2}
         />

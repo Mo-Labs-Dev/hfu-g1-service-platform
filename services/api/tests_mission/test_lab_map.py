@@ -92,3 +92,13 @@ def test_tour_gesture_edit(tmp_path):
     assert m.routes()[0]["gesture_start"] == "clap"
     with pytest.raises(ValueError):
         m.update_route("tour", {"gesture_start": "backflip"})
+
+
+def test_content_box_and_transparent_outside(tmp_path):
+    import cv2
+    m = lm(tmp_path)
+    i = m.info()
+    c0, r0, c1, r1 = i["content_px"]
+    assert 0 <= c0 < c1 <= i["width_px"] and 0 <= r0 < r1 <= i["height_px"]
+    img = cv2.imdecode(np.frombuffer(m.png(), np.uint8), cv2.IMREAD_UNCHANGED)
+    assert img.shape[2] == 4 and (img[:, :, 3] == 0).any() and (img[:, :, 3] == 255).any()

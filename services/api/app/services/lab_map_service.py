@@ -93,16 +93,31 @@ class LabMap:
                 "width_m": w * res, "height_m": h * res,
                 # pixel (col,row) of map point (x,y): col=(x-ox)/res, row=h-1-(y-oy)/res
                 "frame": f"map ({os.path.basename(os.path.realpath(self.map_dir))}, leveled)",
-                "map_name": os.path.basename(os.path.realpath(self.map_dir))}
+                "map_name": os.path.basename(os.path.realpath(self.map_dir)),
+                # the part of the image that holds the lab (free / walls), so Studio can zoom to it
+                "content_px": self.content_px()}
+
+    def content_px(self, margin: int = 12) -> list[int]:
+        """[col0, row0, col1, row1] around all known cells (free or occupied)."""
+        self._load()
+        g = self._grid
+        known = (g >= 250) | (g <= 50)
+        rows = np.nonzero(known.any(axis=1))[0]
+        cols = np.nonzero(known.any(axis=0))[0]
+        h, w = g.shape
+        if not len(rows) or not len(cols):
+            return [0, 0, w, h]
+        return [max(0, int(cols[0]) - margin), max(0, int(rows[0]) - margin),
+                min(w, int(cols[-1]) + 1 + margin), min(h, int(rows[-1]) + 1 + margin)]
 
     def png(self) -> bytes:
         self._load()
         if self._png is None:
             import cv2
             g = self._grid
-            img = np.full(g.shape + (3,), 245, np.uint8)          # unknown: light grey
-            img[g >= 250] = (255, 255, 255)                          # free: white
-            img[g <= 50] = (60, 66, 72)                               # occupied: dark
+            img = np.zeros(g.shape + (4,), np.uint8)               # unknown: transparent (no white space)
+            img[g >= 250] = (255, 255, 255, 255)                     # free: white
+            img[g <= 50] = (72, 66, 60, 255)                         # occupied: dark (BGRA)
             ok, buf = cv2.imencode(".png", img)
             self._png = buf.tobytes()
         return self._png

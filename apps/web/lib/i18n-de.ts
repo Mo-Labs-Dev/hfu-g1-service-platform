@@ -1066,4 +1066,8 @@ export const DE: Record<string, string> = {
   "The localizer and guide restart on the new map; Studio restarts too (about 30–60 s).": "Lokalisierung und Führung starten auf der neuen Karte neu; Studio startet auch neu (ca. 30–60 s).",
   "HOME, destinations and no-go zones of the current map are kept with it.": "HOME, Ziele und Sperrzonen der aktuellen Karte bleiben bei ihr gespeichert.",
   "First time on this map: place HOME on the Lab Map afterwards.": "Erstes Mal auf dieser Karte: danach HOME auf der Laborkarte setzen.",
+  "Map in use": "Karte in Benutzung",
+  "Change map": "Karte wechseln",
+  "Loading 3D map…": "3D-Karte wird geladen…",
+  "Show the whole lab": "Ganzes Labor zeigen",
 };

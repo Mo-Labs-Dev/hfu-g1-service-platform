@@ -15,7 +15,7 @@ type Overview = { active: string; maps: MapItem[]; switch: Switch };
 
 const input = "w-full rounded border border-[#c6ccd1] px-2.5 py-1.5 text-[13px] text-[#292f33] outline-none focus:border-[#009b77]";
 
-export default function MapChooser() {
+export default function MapChooser({ compact = false, onSwitched }: { compact?: boolean; onSwitched?: () => void }) {
   const { ensurePin, forgetPin, pinDialog } = usePin();
   const [data, setData] = useState<Overview | null>(null);
   const [offline, setOffline] = useState(false);
@@ -25,6 +25,7 @@ export default function MapChooser() {
   const [waitingFor, setWaitingFor] = useState<string | null>(null);
   const [log, setLog] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(!compact);
 
   const load = useCallback(async () => {
     try {
@@ -58,10 +59,11 @@ export default function MapChooser() {
         setMsg({ text: `Now using “${o.maps.find((m) => m.active)?.title ?? waitingFor}”. If this is the first time: ` +
           "place HOME on the Lab Map, then check the G1 localization card." });
         setWaitingFor(null);
+        onSwitched?.();
       }
     }, 2500);
     return () => clearInterval(t);
-  }, [waitingFor, load]);
+  }, [waitingFor, load, onSwitched]);
 
   async function withPin(run: (pin: string) => Promise<void>) {
     const pin = await ensurePin();
@@ -95,19 +97,36 @@ export default function MapChooser() {
   });
 
   const switching = !!waitingFor || data?.switch?.state === "running";
+  const current = data?.maps.find((m) => m.active);
 
   return (
-    <section className="mb-6 border border-[#dfe3e1] bg-white p-5">
+    <section className={compact ? "rounded-lg border border-[#d8dde1] bg-white px-4 py-3" : "mb-6 border border-[#dfe3e1] bg-white p-5"}>
       {pinDialog}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-[17px] font-bold text-[#292f33]">Lab maps</h2>
-          <p className="mt-1 text-[12px] text-[#657078]">
-            Choose the map G1 walks on. Each map keeps its own HOME, destinations and no-go zones.
-          </p>
+      {compact ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-[12px] font-bold uppercase tracking-[0.08em] text-[#36414b]">Map in use</span>
+          <span className="text-[14px] font-bold text-[#292f33]">{current?.title ?? data?.active ?? "…"}</span>
+          {current?.recommended && (
+            <span className="rounded bg-[#eaf7f2] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#00866a]">✓ Recommended</span>
+          )}
+          {current?.note && <span className="hidden text-[12px] text-[#657078] lg:inline">{current.note}</span>}
+          {switching && <span className="text-[12px] font-semibold text-[#9a5b00]">Switching map …</span>}
+          <button onClick={() => setOpen(!open)}
+            className="ml-auto rounded border border-[#009b77] px-3 py-1.5 text-[12px] font-bold text-[#00866a]">
+            {open ? "Close" : `Change map${data ? ` (${data.maps.length})` : ""}`}
+          </button>
         </div>
-        <button onClick={() => void load()} className="text-[12px] font-bold text-[#00866a] underline">Refresh</button>
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[17px] font-bold text-[#292f33]">Lab maps</h2>
+            <p className="mt-1 text-[12px] text-[#657078]">
+              Choose the map G1 walks on. Each map keeps its own HOME, destinations and no-go zones.
+            </p>
+          </div>
+          <button onClick={() => void load()} className="text-[12px] font-bold text-[#00866a] underline">Refresh</button>
+        </div>
+      )}
 
       {msg && (
         <div className={`mt-3 rounded border px-3 py-2 text-[12px] font-semibold ${msg.error ? "border-[#f0c4c4] bg-[#fdf0f0] text-[#a33]" : "border-[#bfe3d6] bg-[#eaf7f2] text-[#00866a]"}`}>
@@ -116,7 +135,7 @@ export default function MapChooser() {
       )}
       {offline && !switching && <div className="mt-3 text-[12px] text-[#9a5b00]">Studio API not reachable.</div>}
 
-      <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {open && <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {data?.maps.map((m) => (
           <div key={m.name} className={`rounded-lg border p-3 ${m.active ? "border-[#009b77] ring-1 ring-[#009b77]" : "border-[#dfe3e1]"}`}>
             <div className="flex h-36 items-center justify-center overflow-hidden rounded bg-[#f4f5f4]">
@@ -147,7 +166,7 @@ export default function MapChooser() {
           </div>
         ))}
         {data && data.maps.length === 0 && <div className="text-[12px] text-[#8a949c]">No maps found on the robot.</div>}
-      </div>
+      </div>}
 
       {(switching || log.length > 0) && (
         <div className="mt-4">

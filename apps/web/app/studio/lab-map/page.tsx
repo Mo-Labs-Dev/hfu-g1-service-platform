@@ -9,6 +9,10 @@ import { apiBase, getJson, postJson, sendJson } from "@/lib/g1api";
 import { usePin } from "@/components/studio/usePin";
 import TourEditor from "@/components/studio/TourEditor";
 import { useNogoZones } from "@/components/studio/NogoZones";
+import MapChooser from "@/components/studio/MapChooser";
+import dynamic from "next/dynamic";
+
+const LabMap3DView = dynamic(() => import("@/components/studio/LabMap3DView"), { ssr: false });
 
 type Alignment = {
   home: { x: number; y: number; yaw: number } | null;
@@ -64,6 +68,7 @@ export default function LabMapPage() {
   const [placingHome, setPlacingHome] = useState(false);
   const [placeFor, setPlaceFor] = useState<"home" | "g1" | "dest">("home");
   const [dests, setDests] = useState<Destination[]>([]);
+  const [view3d, setView3d] = useState(false);
   const [destTitle, setDestTitle] = useState({ en: "", de: "" });
   const [destFace, setDestFace] = useState(false);
   const [planPath, setPlanPath] = useState<{ name: string; path: [number, number][]; length: number } | null>(null);
@@ -93,7 +98,7 @@ export default function LabMapPage() {
       setVisible((v) => {
         const next = { ...v };
         r.forEach((route) => {
-          if (next[route.name] === undefined) next[route.name] = true;
+          if (next[route.name] === undefined) next[route.name] = false;   // routes hidden until ticked
         });
         return next;
       });
@@ -315,7 +320,7 @@ export default function LabMapPage() {
             <h1 className="mt-2 text-[24px] font-bold tracking-[-0.03em] text-[#292f33]">Lab Map</h1>
           </div>
           <p className="text-[13px] text-[#657078]">
-            Session 03 map · routes, tour stops, HOME and live G1 position
+            {info?.map_name ? `${info.map_name.replace("nav2d_", "").replace(/_/g, " ")} · ` : ""}routes, tour stops, HOME and live G1 position
           </p>
           <div className="ml-auto flex items-center gap-4 text-[13px]">
             {live ? (
@@ -352,9 +357,24 @@ export default function LabMapPage() {
         )}
       </section>
 
-      <div className="mx-auto grid max-w-[1700px] grid-cols-1 gap-6 px-6 py-6 md:px-10 xl:grid-cols-[1fr_380px]">
-        <div className="h-[calc(100vh-230px)] min-h-[520px] rounded-lg border border-[#d8dde1] bg-white p-2">
-          {error ? (
+      <div className="mx-auto max-w-[1700px] px-6 pt-5 md:px-10">
+        <MapChooser compact onSwitched={() => void load()} />
+      </div>
+
+      <div className="mx-auto grid max-w-[1700px] grid-cols-1 items-start gap-6 px-6 py-5 md:px-10 xl:grid-cols-[1fr_380px]">
+        {/* the map stays in view while the panels on the right scroll (no empty space beside them) */}
+        <div className="relative h-[calc(100vh-200px)] min-h-[520px] rounded-lg border border-[#d8dde1] bg-[#f7f8f7] p-2 xl:sticky xl:top-4">
+          <div className="absolute left-4 top-4 z-10 flex overflow-hidden rounded border border-[#c6ccd1] bg-white text-[12px] font-bold shadow">
+            {(["2d", "3d"] as const).map((k) => (
+              <button key={k} onClick={() => setView3d(k === "3d")}
+                className={`px-3 py-1.5 ${(k === "3d") === view3d ? "bg-[#009b77] text-white" : "text-[#36414b]"}`}>
+                {k.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          {view3d && info && !placingHome && !nogo.drawing ? (
+            <LabMap3DView live={live} home={home} dests={dests} />
+          ) : error ? (
             <div className="flex h-full items-center justify-center text-[14px] text-[#b42020]">{error}</div>
           ) : info ? (
             <LabMapCanvas

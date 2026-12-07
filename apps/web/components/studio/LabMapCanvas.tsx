@@ -11,6 +11,8 @@ export type MapInfo = {
   height_px: number;
   resolution: number;
   origin: [number, number];
+  content_px?: [number, number, number, number];   // [col0, row0, col1, row1] where the lab is
+  map_name?: string;
 };
 
 export type MapStop = {
@@ -122,17 +124,20 @@ export default function LabMapCanvas(props: Props) {
     return () => ro.disconnect();
   }, []);
 
-  // initial view: fit the map, or centre on HOME if known
+  // initial view: the whole lab fills the frame (no empty space around it)
+  const fitView = useCallback(() => {
+    const [c0, r0, c1, r1] = info.content_px ?? [0, 0, info.width_px, info.height_px];
+    const fit = Math.min(size.w / Math.max(1, c1 - c0), size.h / Math.max(1, r1 - r0)) * 0.97;
+    return { cx: (c0 + c1) / 2, cy: (r0 + r1) / 2, scale: fit };
+  }, [info, size]);
   useEffect(() => {
     if (view || !size.w) return;
-    const fit = Math.min(size.w / info.width_px, size.h / info.height_px) * 0.95;
-    if (home) {
-      const p = toPx(home.x, home.y);
-      setView({ cx: p.px, cy: p.py, scale: Math.max(fit, 1.4) });
-    } else {
-      setView({ cx: info.width_px / 2, cy: info.height_px / 2, scale: fit });
-    }
-  }, [size, info, home, view, toPx]);
+    setView(fitView());
+  }, [size, view, fitView]);
+  // another map (map switch): fit again
+  useEffect(() => {
+    setView(null);
+  }, [info.map_name, info.width_px, info.height_px]);
 
   const screen = useCallback(
     (px: number, py: number) => {
@@ -152,7 +157,7 @@ export default function LabMapCanvas(props: Props) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = "#eef1f3";
+    ctx.fillStyle = "#f7f8f7";                  // same as the page: outside the lab is just background
     ctx.fillRect(0, 0, size.w, size.h);
 
     if (imgLoaded && imgRef.current) {
@@ -492,6 +497,13 @@ export default function LabMapCanvas(props: Props) {
           className="h-9 w-9 rounded bg-white text-[18px] font-bold text-[#36414b] shadow"
         >
           −
+        </button>
+        <button
+          title="Show the whole lab"
+          onClick={() => setView(fitView())}
+          className="h-9 w-9 rounded bg-white text-[15px] font-bold text-[#36414b] shadow"
+        >
+          ⤢
         </button>
         <button
           title="Centre on G1"
