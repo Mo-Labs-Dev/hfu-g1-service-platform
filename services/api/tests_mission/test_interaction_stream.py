@@ -142,3 +142,10 @@ def test_thinking_out_loud_is_retried_then_replaced():
         return a
     svc._ask_whole = second_ok
     assert asyncio.run(svc._ask_clean(msgs, 80, 450, "en")) == "Hello! How can I help?"
+
+
+def test_new_chat_after_studio_restart_is_not_an_error():
+    import asyncio
+    from app.services import interaction_service as m
+    svc = m.InteractionService()
+    assert asyncio.run(svc.reset("11111111-2222-3333-4444-555555555555")) is True

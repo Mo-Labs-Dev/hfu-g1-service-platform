@@ -129,7 +129,7 @@ class InteractionService:
         async with self._sessions_lock:
             session = self._sessions.get(session_id)
             if session is None:
-                return False
+                return True        # already gone (Studio restart / timed out) = a fresh start anyway
             if session.lock.locked():
                 raise ValueError("Conversation is busy; please try again")
             del self._sessions[session_id]
