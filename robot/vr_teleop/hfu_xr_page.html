@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G1 VR Pilot</title>
+<style>
+  body { font-family: sans-serif; background: #1d1f24; color: #eee; margin: 0; padding: 30px; }
+  h1 { font-size: 28px; margin: 0 0 10px; }
+  button { font-size: 26px; padding: 18px 36px; margin: 10px 10px 10px 0; border-radius: 12px; border: 0;
+           background: #2e7d32; color: white; }
+  button:disabled { background: #555; }
+  #stop { background: #c62828; }
+  #status { font-size: 20px; margin-top: 16px; white-space: pre-line; }
+</style>
+</head>
+<body>
+<h1>G1 VR Pilot (HFU)</h1>
+<div>Sends head, hands / controllers to the Thor. In VR: <b>blue</b> = robot arms follow (right trigger held), <b>orange</b> = your hand is outside the safe area (G1's hand stops at the edge), <b>grey</b> = arms hold still, <b>red</b> = no tracking / no link.</div>
+<button id="enter" disabled>Enter VR</button>
+<button id="stop">Exit VR</button>
+<div id="status">checking…</div>
+<script>
+"use strict";
+const JOINTS = ["wrist","thumb-metacarpal","thumb-phalanx-proximal","thumb-phalanx-distal","thumb-tip",
+  "index-finger-metacarpal","index-finger-phalanx-proximal","index-finger-phalanx-intermediate","index-finger-phalanx-distal","index-finger-tip",
+  "middle-finger-metacarpal","middle-finger-phalanx-proximal","middle-finger-phalanx-intermediate","middle-finger-phalanx-distal","middle-finger-tip",
+  "ring-finger-metacarpal","ring-finger-phalanx-proximal","ring-finger-phalanx-intermediate","ring-finger-phalanx-distal","ring-finger-tip",
+  "pinky-finger-metacarpal","pinky-finger-phalanx-proximal","pinky-finger-phalanx-intermediate","pinky-finger-phalanx-distal","pinky-finger-tip"];
+const statusEl = document.getElementById("status");
+const enterBtn = document.getElementById("enter");
+let ws = null, wsOk = false, sent = 0, acks = 0, session = null, gl = null, refSpace = null, lastSend = 0;
+let info = { mode: "-", hands: 0, ctrls: 0 };
+let follow = false, clamped = false;
+
+function setStatus() {
+  statusEl.textContent =
+    "Thor link: " + (wsOk ? "connected" : "NOT connected") + "   sent " + sent + "  (Thor got " + acks + ")\n" +
+    "VR: " + (session ? "in VR" : "not in VR") + "   input: " + info.mode +
+    "   hands " + info.hands + "  controllers " + info.ctrls + "\nRobot arms: " + (follow ? (clamped ? "FOLLOWING - at the edge of the safe area" : "FOLLOWING (trigger held)") : "holding still");
+}
+
+function connect() {
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  ws.onopen = () => { wsOk = true; setStatus(); };
+  ws.onclose = () => { wsOk = false; setStatus(); setTimeout(connect, 1000); };
+  ws.onerror = () => {};
+  ws.onmessage = (e) => { try { const m = JSON.parse(e.data); acks = m.n; follow = !!m.follow; clamped = !!m.clamped; } catch (_) {} setStatus(); };
+}
+connect();
+
+const r4 = (a) => Array.from(a, (v) => Math.round(v * 10000) / 10000);
+
+if (!navigator.xr) {
+  statusEl.textContent = "This browser has no WebXR.";
+} else {
+  navigator.xr.isSessionSupported("immersive-vr").then((ok) => {
+    enterBtn.disabled = !ok;
+    if (!ok) statusEl.textContent = "immersive-vr not supported here.";
+    else setStatus();
+  });
+}
+
+enterBtn.onclick = async () => {
+  if (session) return;
+  try {
+    session = await navigator.xr.requestSession("immersive-vr",
+      { optionalFeatures: ["local-floor", "hand-tracking"] });
+  } catch (e) { statusEl.textContent = "Enter VR failed: " + e; session = null; return; }
+  const canvas = document.createElement("canvas");
+  gl = canvas.getContext("webgl", { xrCompatible: true });
+  await gl.makeXRCompatible();
+  session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
+  try { refSpace = await session.requestReferenceSpace("local-floor"); }
+  catch (_) { refSpace = await session.requestReferenceSpace("local"); }
+  session.addEventListener("end", () => { session = null; setStatus(); });
+  session.requestAnimationFrame(onFrame);
+  setStatus();
+};
+document.getElementById("stop").onclick = () => { if (session) session.end(); };
+
+function handData(frame, src) {
+  const joints = [];
+  let ok = true;
+  for (const name of JOINTS) {
+    const space = src.hand.get(name);
+    const p = space && frame.getJointPose(space, refSpace);
+    if (!p) { ok = false; break; }
+    joints.push(r4([p.transform.position.x, p.transform.position.y, p.transform.position.z]));
+    if (name === "wrist") var wrist = r4(p.transform.matrix);
+  }
+  if (!ok) return null;
+  const d = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]);
+  // thumb tip - index tip distance: 1.5 cm -> 1.0 (pinched), 8 cm -> 0.0
+  const pinch = Math.min(1, Math.max(0, (0.08 - d(joints[4], joints[9])) / 0.065));
+  // fist: average tip-to-wrist distance, 9 cm -> 1, 18 cm -> 0
+  const tips = [9, 14, 19, 24].map((i) => d(joints[i], joints[0]));
+  const squeeze = Math.min(1, Math.max(0, (0.18 - tips.reduce((a, b) => a + b) / 4) / 0.09));
+  return { wrist, joints, pinch: Math.round(pinch * 100) / 100, squeeze: Math.round(squeeze * 100) / 100 };
+}
+
+function ctrlData(frame, src) {
+  const space = src.gripSpace || src.targetRaySpace;
+  const p = space && frame.getPose(space, refSpace);
+  if (!p) return null;
+  const gp = src.gamepad;
+  const b = (i) => (gp && gp.buttons[i] ? Math.round(gp.buttons[i].value * 100) / 100 : 0);
+  const pressed = (i) => !!(gp && gp.buttons[i] && gp.buttons[i].pressed);
+  const ax = gp ? r4([gp.axes[2] || 0, gp.axes[3] || 0]) : [0, 0];
+  return { wrist: r4(p.transform.matrix), trigger: b(0), squeeze: b(1), thumbstick: ax,
+           thumbstick_pressed: pressed(3), a: pressed(4), b: pressed(5) };
+}
+
+function onFrame(t, frame) {
+  const s = frame.session;
+  s.requestAnimationFrame(onFrame);
+  const pose = frame.getViewerPose(refSpace);
+  const msg = { t: Date.now(), mode: "none", head: null, left: null, right: null };
+  if (pose) msg.head = r4(pose.transform.matrix);
+  let hands = 0, ctrls = 0;
+  for (const src of s.inputSources) {
+    if (src.handedness !== "left" && src.handedness !== "right") continue;
+    let d = null;
+    if (src.hand) { d = handData(frame, src); if (d) { hands++; d.kind = "hand"; } }
+    else { d = ctrlData(frame, src); if (d) { ctrls++; d.kind = "controller"; } }
+    if (d) msg[src.handedness] = d;
+  }
+  msg.mode = hands ? "hands" : ctrls ? "controller" : "none";
+  info = { mode: msg.mode, hands, ctrls };
+
+  // colour: BLUE = robot arms follow you (trigger held) | grey = tracked, arms hold still | red = nothing tracked
+  const layer = s.renderState.baseLayer;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+  const none = (hands + ctrls) === 0;
+  if (!wsOk || none) gl.clearColor(0.4, 0.08, 0.08, 1);
+  else if (follow && clamped) gl.clearColor(0.6, 0.35, 0.02, 1);
+  else if (follow) gl.clearColor(0.05, 0.2, 0.55, 1);
+  else gl.clearColor(0.16, 0.17, 0.19, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+  if (wsOk && t - lastSend > 15 && ws.bufferedAmount < 64000) {   // ~60 per second
+    lastSend = t;
+    ws.send(JSON.stringify(msg));
+    sent++;
+  }
+}
+setInterval(setStatus, 500);
+</script>
+</body>
+</html>
