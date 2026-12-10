@@ -36,6 +36,8 @@ from app.api.dance import router as dance_router
 from app.api.websocket import manager, router as websocket_router
 from app.api.visitor_safety import router as visitor_safety_router
 from app.api.visitor_welcome import router as visitor_welcome_router
+from app.api.study import router as study_router, page_router as study_page_router
+from app.api.vr import router as vr_router
 from app.api.visitor_guidance import (
     router as visitor_guidance_router,
     guidance_service,
@@ -228,6 +230,9 @@ app.include_router(greeter_router)
 app.include_router(dance_router)
 app.include_router(settings_public_router)
 app.include_router(settings_admin_router)
+app.include_router(study_router)
+app.include_router(study_page_router)   # /visit - audience page (visitors' phones)
+app.include_router(vr_router)
 
 
 @app.get("/api/health")

@@ -29,35 +29,10 @@ out/
 
 # Local robot model source repository
 /robot-model/unitree_ros/
-# voice models (large, on the robot)
-*.onnx
-*.onnx.json
-# local databases (visitor data)
-services/api/data/*.db
-
-# runtime data (visitor conversations, recordings, run logs)
-services/api/data/interaction_log.jsonl
-services/api/data/interaction_settings.json
-services/api/data/show_runs.jsonl
-services/api/data/trajectories/
-services/api/app/data/knowledge_base.json.bak
-services/api/app/data/knowledge_base.json.tmp
-services/api/data/users.json
-.env*
-*.pcd
-services/api/data/studio_settings.json
-services/api/data/dances.json
-services/api/data/greeter_settings.json
-services/api/data/greeter_log.jsonl
-services/api/data/greeter_photos/
-interaction_log.jsonl
-trajectories/
-*.bak_*
-services/api/data/dance_videos/
-services/api/data/dance_videos.json
-services/api/data/maps/active
-services/api/data/maps/nav2d_session_*/
-services/api/data/maps/nav2d_session03/map_alignment.json
-services/api/data/maps/nav2d_session03/destinations.json
-services/api/data/maps/nav2d_session03/keepout.json
-*.bak
+# Study / face pointing - personal data and downloaded models (never commit)
+services/api/data/face/
+services/api/data/models/
+services/api/data/study.json
+services/api/data/study_log.jsonl
+services/api/data/audience_url.txt
+robot/vr_teleop/logs/

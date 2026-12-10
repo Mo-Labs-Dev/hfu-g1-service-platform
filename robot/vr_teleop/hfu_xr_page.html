@@ -16,7 +16,10 @@
 </head>
 <body>
 <h1>G1 VR Pilot (HFU)</h1>
-<div>Sends head, hands / controllers to the Thor. In VR: <b>blue</b> = robot arms follow (right trigger held), <b>orange</b> = your hand is outside the safe area (G1's hand stops at the edge), <b>grey</b> = arms hold still, <b>red</b> = no tracking / no link.</div>
+<div>Sends head, hands / controllers to the Thor. In VR: <b>blue</b> = robot arms follow (right trigger held), <b>orange</b> = your hand is outside the safe area (G1's hand stops at the edge), <b>grey</b> = arms hold still, <b>red</b> = no tracking / no link.<br>
+In VR you see G1's camera on a screen in front of you, with a status line under it.
+<b>Left stick click</b> = put the screen in front of you again. <b>Left X</b> = next camera (auto → head colour → webcam → infrared).</div>
+<label style="font-size:20px"><input type="checkbox" id="camOn" checked style="width:24px;height:24px"> show G1 camera in VR</label>
 <button id="enter" disabled>Enter VR</button>
 <button id="stop">Exit VR</button>
 <div id="status">checking…</div>
@@ -31,13 +34,15 @@ const statusEl = document.getElementById("status");
 const enterBtn = document.getElementById("enter");
 let ws = null, wsOk = false, sent = 0, acks = 0, session = null, gl = null, refSpace = null, lastSend = 0;
 let info = { mode: "-", hands: 0, ctrls: 0 };
-let follow = false, clamped = false;
+let follow = false, clamped = false, runMode = "", started = false, teleopUp = false, stats = null;
 
 function setStatus() {
   statusEl.textContent =
     "Thor link: " + (wsOk ? "connected" : "NOT connected") + "   sent " + sent + "  (Thor got " + acks + ")\n" +
     "VR: " + (session ? "in VR" : "not in VR") + "   input: " + info.mode +
-    "   hands " + info.hands + "  controllers " + info.ctrls + "\nRobot arms: " + (follow ? (clamped ? "FOLLOWING - at the edge of the safe area" : "FOLLOWING (trigger held)") : "holding still");
+    "   hands " + info.hands + "  controllers " + info.ctrls + "\nRobot arms: " + (follow ? (clamped ? "FOLLOWING - at the edge of the safe area" : "FOLLOWING (trigger held)") : "holding still") +
+    "\nTeleop: " + (runMode ? runMode.toUpperCase() : "-") + (teleopUp && !started ? " (waiting for start)" : "") +
+    "   camera: " + (camErr || (camFps ? camFps.toFixed(0) + " fps" : "-")) + (drawErr ? "\nVR drawing error: " + drawErr : "");
 }
 
 function connect() {
@@ -45,7 +50,13 @@ function connect() {
   ws.onopen = () => { wsOk = true; setStatus(); };
   ws.onclose = () => { wsOk = false; setStatus(); setTimeout(connect, 1000); };
   ws.onerror = () => {};
-  ws.onmessage = (e) => { try { const m = JSON.parse(e.data); acks = m.n; follow = !!m.follow; clamped = !!m.clamped; } catch (_) {} setStatus(); };
+  ws.onmessage = (e) => {
+    try {
+      const m = JSON.parse(e.data); acks = m.n; follow = !!m.follow; clamped = !!m.clamped;
+      runMode = m.run || ""; started = !!m.started; teleopUp = !!m.teleop; if (m.stats) stats = m.stats;
+    } catch (_) {}
+    setStatus();
+  };
 }
 connect();
 
@@ -73,6 +84,8 @@ enterBtn.onclick = async () => {
   session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
   try { refSpace = await session.requestReferenceSpace("local-floor"); }
   catch (_) { refSpace = await session.requestReferenceSpace("local"); }
+  scene = makeScene(gl);
+  panelPose = null;                     // placed in front of you on the first frame
   session.addEventListener("end", () => { session = null; setStatus(); });
   session.requestAnimationFrame(onFrame);
   setStatus();
@@ -137,6 +150,7 @@ function onFrame(t, frame) {
   else if (follow) gl.clearColor(0.05, 0.2, 0.55, 1);
   else gl.clearColor(0.16, 0.17, 0.19, 1);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  try { drawPanels(frame, pose, layer, msg); } catch (e) { drawErr = String(e); }
 
   if (wsOk && t - lastSend > 15 && ws.bufferedAmount < 64000) {   // ~60 per second
     lastSend = t;
@@ -144,6 +158,153 @@ function onFrame(t, frame) {
     sent++;
   }
 }
+// ------------------------------------------------------------------ camera screen + status panel (WebGL)
+let scene = null, panelPose = null, drawErr = "";
+const CAM_SRC = ["auto", "videohub", "webcam", "ir"];
+const CAM_NAME = { auto: "auto", videohub: "head colour", webcam: "webcam", ir: "infrared" };
+let camIdx = 0, camBitmap = null, camNew = false, camFps = 0, camGot = 0, camErr = "", camAspect = 4 / 3, camReal = "";
+let prevX = false, prevStick = false;
+
+function mul(a, b) {               // 4x4 column-major
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    let v = 0; for (let k = 0; k < 4; k++) v += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = v;
+  }
+  return o;
+}
+function placeIn(head, dist, dy) { // yaw-only frame in front of the head, facing the user
+  const fx = -head[8], fz = -head[10];
+  const n = Math.hypot(fx, fz) || 1, x = fx / n, z = fz / n;
+  // columns: right, up, back(toward user)
+  return { x: head[12] + x * dist, y: head[13] + dy, z: head[14] + z * dist, rx: -z, rz: x, bx: -x, bz: -z };
+}
+function model(p, w, h, dy) {
+  return new Float32Array([p.rx * w, 0, p.rz * w, 0,  0, h, 0, 0,  p.bx, 0, p.bz, 0,  p.x, p.y + dy, p.z, 1]);
+}
+function makeScene(gl) {
+  const vs = "attribute vec2 a;uniform mat4 M,V,P;varying vec2 uv;void main(){uv=vec2(a.x+0.5,0.5-a.y);gl_Position=P*V*M*vec4(a,0.0,1.0);}";
+  const fs = "precision mediump float;uniform sampler2D t;uniform float k;varying vec2 uv;void main(){vec4 c=texture2D(t,uv);gl_FragColor=vec4(c.rgb*k,1.0);}";
+  const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5]), gl.STATIC_DRAW);
+  const tex = () => {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([20, 20, 24, 255]));
+    return t;
+  };
+  const txt = document.createElement("canvas"); txt.width = 1024; txt.height = 160;
+  return { prog, buf, camTex: tex(), txtTex: tex(), txt, txtAt: 0,
+           loc: { a: gl.getAttribLocation(prog, "a"), M: gl.getUniformLocation(prog, "M"), V: gl.getUniformLocation(prog, "V"),
+                  P: gl.getUniformLocation(prog, "P"), t: gl.getUniformLocation(prog, "t"), k: gl.getUniformLocation(prog, "k") } };
+}
+
+function statusLines() {
+  const linkOk = wsOk && info.mode !== "none";
+  const run = runMode === "real" ? "REAL G1" : runMode === "dry" ? "DRY RUN" : "no teleop";
+  let arms;
+  if (!linkOk) arms = ["NO LINK / NO TRACKING - arms hold", "#ff6b6b"];
+  else if (teleopUp && !started) arms = ["waiting for start (r) - arms hold", "#f2c94c"];
+  else if (follow && clamped) arms = ["FOLLOWING - AT THE EDGE of the safe area", "#ffa94d"];
+  else if (follow) arms = ["FOLLOWING (trigger held)", "#74c0fc"];
+  else arms = ["holding still - hold right trigger to move", "#ced4da"];
+  const cam = document.getElementById("camOn").checked
+    ? "camera: " + CAM_NAME[CAM_SRC[camIdx]] + (camReal && CAM_SRC[camIdx] === "auto" ? " (" + camReal + ")" : "") +
+      (camErr ? "  - " + camErr : "  " + camFps.toFixed(0) + " fps")
+    : "camera off";
+  let st = "";
+  if (stats) st = "   |  " + Math.round(stats.duration_s / 60) + " min, following " + Math.round(stats.following_s) +
+                  " s, edge " + stats.clamp_events + "x";
+  return [[run + "   " + arms[0], arms[1]], [cam + st, "#adb5bd"]];
+}
+
+function drawText(gl) {
+  const c = scene.txt, x = c.getContext("2d");
+  x.fillStyle = "#15171b"; x.fillRect(0, 0, c.width, c.height);
+  x.font = "bold 44px sans-serif"; x.textBaseline = "middle";
+  const L = statusLines();
+  x.fillStyle = L[0][1]; x.fillText(L[0][0], 24, 50, c.width - 48);
+  x.font = "34px sans-serif"; x.fillStyle = L[1][1]; x.fillText(L[1][0], 24, 115, c.width - 48);
+  gl.bindTexture(gl.TEXTURE_2D, scene.txtTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+}
+
+function drawPanels(frame, pose, layer, msg) {
+  if (!scene || !pose) return;
+  const l = msg.left || {};
+  const x = !!l.a, stick = !!l.thumbstick_pressed;
+  if (x && !prevX) { camIdx = (camIdx + 1) % CAM_SRC.length; camErr = ""; camReal = ""; }
+  if (!panelPose || (stick && !prevStick)) panelPose = placeIn(pose.transform.matrix, 1.4, -0.1);
+  prevX = x; prevStick = stick;
+
+  if (camNew && camBitmap) {
+    gl.bindTexture(gl.TEXTURE_2D, scene.camTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, camBitmap);
+    camNew = false;
+  }
+  const now = performance.now();
+  if (now - scene.txtAt > 250) { scene.txtAt = now; drawText(gl); }
+
+  const camOn = document.getElementById("camOn").checked;
+  const W = 1.2, H = W / camAspect;
+  const items = [];
+  if (camOn) items.push([scene.camTex, model(panelPose, W, H, 0), camErr ? 0.35 : 1.0]);
+  items.push([scene.txtTex, model(panelPose, W, W * 160 / 1024, camOn ? -(H / 2 + 0.09) : 0), 1.0]);
+
+  gl.useProgram(scene.prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, scene.buf);
+  gl.enableVertexAttribArray(scene.loc.a);
+  gl.vertexAttribPointer(scene.loc.a, 2, gl.FLOAT, false, 0, 0);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.uniform1i(scene.loc.t, 0);
+  gl.enable(gl.DEPTH_TEST);
+  for (const view of pose.views) {
+    const vp = layer.getViewport(view);
+    gl.viewport(vp.x, vp.y, vp.width, vp.height);
+    gl.uniformMatrix4fv(scene.loc.P, false, view.projectionMatrix);
+    gl.uniformMatrix4fv(scene.loc.V, false, view.transform.inverse.matrix);
+    for (const [t, M, k] of items) {
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.uniformMatrix4fv(scene.loc.M, false, M);
+      gl.uniform1f(scene.loc.k, k);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+}
+
+// camera pictures: one request at a time, at most ~12 per second, only while in VR
+async function camLoop() {
+  let n = 0, t0 = performance.now();
+  for (;;) {
+    const t = performance.now();
+    if (!session || !document.getElementById("camOn").checked) { await new Promise((r) => setTimeout(r, 300)); continue; }
+    try {
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 2500);
+      const r = await fetch("/cam.jpg?src=" + CAM_SRC[camIdx] + "&n=" + (camGot++), { cache: "no-store", signal: ctl.signal });
+      clearTimeout(to);
+      if (!r.ok) throw new Error(r.status === 503 ? "no picture from camera bridge" : "HTTP " + r.status);
+      camReal = CAM_NAME[r.headers.get("X-Camera-Source")] || "";
+      const bmp = await createImageBitmap(await r.blob());
+      if (camBitmap && camBitmap.close) camBitmap.close();
+      camBitmap = bmp; camNew = true; camErr = ""; camAspect = bmp.width / bmp.height || 4 / 3;
+      n++;
+      if (performance.now() - t0 > 2000) { camFps = n * 1000 / (performance.now() - t0); n = 0; t0 = performance.now(); }
+    } catch (e) {
+      camErr = e.name === "AbortError" ? "camera too slow" : String(e.message || e);
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    const wait = 80 - (performance.now() - t);
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  }
+}
+camLoop();
+
 setInterval(setStatus, 500);
 </script>
 </body>

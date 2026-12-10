@@ -6,6 +6,9 @@ Unitree's Vuer page opens but sends no tracking data in VIVE Browser, while plai
   GET  /        the VR page (raw WebXR + WebGL, no libraries)
   WS   /ws      the page sends ~60 poses/s as JSON; the server answers with small status messages
   GET  /state   latest pose (JSON) - for checks and for the teleop adapter
+  GET  /cam.jpg G1 camera picture for the screen in VR (proxied from the camera bridge, ?src=auto|videohub|webcam|ir)
+  GET  /status  short status for Studio (link, following, clamped, mode, session numbers)
+  POST /control {"key": "r"|"q"} - same as pressing r / q in the teleop terminal (Studio, 127.0.0.1 only)
 
 Plain http: open it as http://localhost:PORT in the headset (USB: adb reverse + ssh tunnel), which
 browsers treat as a secure context, so no certificate is needed.
@@ -18,9 +21,12 @@ import sys
 import threading
 import time
 
-from aiohttp import web, WSMsgType
+from aiohttp import ClientTimeout, web, WSMsgType
 
 PORT = int(os.environ.get("HFU_XR_PORT", "8020"))
+CAMERA_URL = os.environ.get("HFU_XR_CAMERA_URL", "http://127.0.0.1:8770").rstrip("/")
+CAM_SOURCES = ("auto", "videohub", "webcam", "ir")
+CAM_MIN_GAP = 0.06          # at most ~16 pictures/s from the bridge, shared by all viewers
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -35,6 +41,12 @@ class XRState:
         self.clients = 0
         self.follow = False      # set by the teleop adapter: robot arms follow right now
         self.clamped = False     # a hand is at the edge of the safe workspace
+        self.run_mode = os.environ.get("HFU_TELEOP_MODE", "")   # "dry" / "real" (set by hfu_teleop.py)
+        self.started = False     # 'r' was given (Unitree's script follows only after that)
+        self.on_press = None     # Unitree's key handler, captured by hfu_teleop.py
+        self.stats = None        # hfu_teleop_stats.TeleopStats of this run
+        self.cam = {}            # source -> (time, jpeg, real source)
+        self.cam_err = ""
 
     def put(self, d):
         with self.lock:
@@ -63,6 +75,32 @@ class XRState:
 STATE = XRState()
 
 
+def press(key):
+    """Same as a key in the teleop terminal. Returns (ok, message)."""
+    if key not in ("r", "q"):
+        return False, "only r (start) and q (quit)"
+    if STATE.on_press is None:
+        return False, "teleop is not running (server only)"
+    if key == "r" and STATE.run_mode == "real":
+        return False, "REAL mode: start following only with r in the teleop terminal"
+    STATE.on_press(key)
+    return True, "start following enabled" if key == "r" else "quitting"
+
+
+def status_dict():
+    d, t = STATE.get()
+    age = round(time.time() - t, 2) if t else None
+    right = (d or {}).get("right") or {}
+    out = {"server": True, "run_mode": STATE.run_mode or None, "started": STATE.started,
+           "headset": STATE.clients > 0, "tracking": age is not None and age < 0.5, "age_s": age,
+           "input": (d or {}).get("mode"), "following": STATE.follow, "clamped": STATE.clamped,
+           "trigger": right.get("trigger"), "camera_error": STATE.cam_err or None,
+           "teleop": STATE.on_press is not None}
+    if STATE.stats is not None:
+        out["session"] = STATE.stats.summary()
+    return out
+
+
 async def page(request):
     with open(os.path.join(HERE, "hfu_xr_page.html"), "rb") as f:
         return web.Response(body=f.read(), content_type="text/html", headers={"Cache-Control": "no-store"})
@@ -86,7 +124,13 @@ async def ws_handler(request):
                 except ValueError:
                     continue
                 if STATE.count % 6 == 0:
-                    await ws.send_str(json.dumps({"ok": True, "n": STATE.count, "follow": STATE.follow, "clamped": STATE.clamped}))
+                    msg_out = {"ok": True, "n": STATE.count, "follow": STATE.follow, "clamped": STATE.clamped,
+                               "run": STATE.run_mode, "started": STATE.started, "teleop": STATE.on_press is not None}
+                    if STATE.stats is not None and STATE.count % 60 == 0:
+                        sm = STATE.stats.summary()
+                        msg_out["stats"] = {k: sm[k] for k in ("duration_s", "following_s", "clamp_events",
+                                                               "engages", "link_drops")}
+                    await ws.send_str(json.dumps(msg_out))
             elif msg.type == WSMsgType.ERROR:
                 break
     finally:
@@ -95,11 +139,67 @@ async def ws_handler(request):
     return ws
 
 
+async def status(request):
+    return web.json_response(status_dict(), headers={"Cache-Control": "no-store"})
+
+
+async def control(request):
+    # only from the Thor itself (Studio backend) - the headset reaches us through a tunnel on 127.0.0.1 too,
+    # so the page itself never calls this; it is not linked anywhere in the VR page.
+    if request.remote not in ("127.0.0.1", "::1"):
+        return web.json_response({"ok": False, "detail": "local only"}, status=403)
+    try:
+        body = await request.json()
+    except ValueError:
+        body = {}
+    ok, msg = press(str(body.get("key", "")))
+    return web.json_response({"ok": ok, "detail": msg}, status=200 if ok else 409)
+
+
+async def cam(request):
+    src = request.query.get("src", "auto")
+    if src not in CAM_SOURCES:
+        src = "auto"
+    now = time.time()
+    hit = STATE.cam.get(src)
+    if not hit or now - hit[0] >= CAM_MIN_GAP:
+        url = CAMERA_URL + "/snapshot" + ("" if src == "auto" else "?source=" + src)
+        try:
+            session = request.app["http"]
+            async with session.get(url, timeout=ClientTimeout(total=1.5)) as r:
+                body = await r.read()
+                if r.status != 200 or body[:2] != b"\xff\xd8":
+                    raise RuntimeError("camera bridge answered %d" % r.status)
+                hit = (time.time(), body, r.headers.get("X-Camera-Source", src))
+                STATE.cam[src] = hit
+                STATE.cam_err = ""
+        except Exception as exc:
+            STATE.cam_err = str(exc) or exc.__class__.__name__
+            if not hit or now - hit[0] > 2.0:
+                return web.json_response({"error": STATE.cam_err}, status=503)
+    return web.Response(body=hit[1], content_type="image/jpeg",
+                        headers={"Cache-Control": "no-store", "X-Camera-Source": hit[2]})
+
+
+async def _http_start(app):
+    from aiohttp import ClientSession
+    app["http"] = ClientSession()
+
+
+async def _http_stop(app):
+    await app["http"].close()
+
+
 def make_app():
     app = web.Application()
     app.router.add_get("/", page)
     app.router.add_get("/state", state)
+    app.router.add_get("/status", status)
+    app.router.add_post("/control", control)
+    app.router.add_get("/cam.jpg", cam)
     app.router.add_get("/ws", ws_handler)
+    app.on_startup.append(_http_start)
+    app.on_cleanup.append(_http_stop)
     return app
 
 

@@ -138,7 +138,7 @@ class Clutch:
 class HfuTeleVuer:
     def __init__(self, use_hand_tracking, binocular=True, img_shape=None, display_fps=30.0,
                  display_mode="immersive", zmq=False, webrtc=False, webrtc_url=None,
-                 cert_file=None, key_file=None, state=None, clock=time.time, require_deadman=None):
+                 cert_file=None, key_file=None, state=None, clock=time.time, require_deadman=None, stats=None):
         self.use_hand_tracking = use_hand_tracking
         self.clock = clock
         if require_deadman is None:   # only the dry run with hand tracking may run without deadman
@@ -148,7 +148,19 @@ class HfuTeleVuer:
             import hfu_xr_server
             state = hfu_xr_server.start_in_thread()
             print("[hfu] VR page: http://localhost:%d/" % hfu_xr_server.PORT, flush=True)
+            if stats is None:                             # real use: log the run for the thesis
+                import atexit
+                import hfu_teleop_stats
+                stats = hfu_teleop_stats.TeleopStats(os.environ.get("HFU_TELEOP_MODE", "dry"),
+                                                     "hand" if use_hand_tracking else "controller")
+                atexit.register(stats.close)
+                print("[hfu] session log: %s" % hfu_teleop_stats.LOG_DIR, flush=True)
         self.state = state
+        self.stats = stats
+        try:
+            self.state.stats = stats
+        except Exception:
+            pass
         self.parts = {"head": Clutch(CONST_HEAD), "left": Clutch(CONST_LEFT), "right": Clutch(CONST_RIGHT)}
         self.out = {"head": CONST_HEAD.copy(), "left": CONST_LEFT.copy(), "right": CONST_RIGHT.copy()}
         self.following = False
@@ -176,7 +188,8 @@ class HfuTeleVuer:
         d, stamp = self.state.get()
         d = d or {}
         self.data = d
-        fresh = bool(d) and now - stamp <= STALE_S and d.get("head") and d.get("left") and d.get("right")
+        connected = bool(d) and now - stamp <= STALE_S
+        fresh = connected and bool(d.get("head") and d.get("left") and d.get("right"))
         want = fresh and self._deadman(d)
         dt = 0.0 if self.last_t is None else min(0.1, max(0.0, now - self.last_t))
         self.last_t = now
@@ -188,16 +201,24 @@ class HfuTeleVuer:
                     c.engage(raw[k], Y0)
                 self.following, self.ever = True, True
             self.clamped = False
+            limited = False
             for k, c in self.parts.items():          # head first, then the arms (clamped to the workspace)
                 tgt = c.target(raw[k])
                 if k != "head":
                     tgt, hit = clamp_workspace(tgt, self.out["head"], k)
                     self.clamped = self.clamped or hit
                 self.out[k] = step_towards(self.out[k], tgt, dt)
+                if k != "head" and dt > 0 and not np.allclose(self.out[k], tgt, atol=1e-4):
+                    limited = True
+            self.rate_limited = limited
         elif self.following:                            # release / stale: freeze here
             for k, c in self.parts.items():
                 c.release(self.out[k])
             self.following = False
+            self.release_reason = "release" if fresh else "link"
+        if self.stats is not None:
+            self.stats.update(connected, self.following, self.clamped, getattr(self, "rate_limited", False),
+                              getattr(self, "release_reason", "release"))
         try:
             self.state.follow = self.following
             self.state.clamped = self.following and self.clamped

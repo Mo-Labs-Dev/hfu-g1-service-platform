@@ -32,11 +32,12 @@ export const MODULES: StudioModule[] = [
     id: "robots",
     name: "Robots",
     icon: "🤖",
-    description: "Connect robots (G1, A1, simulation), autonomy and safety checks",
+    description: "Connect robots (G1, A1, simulation), autonomy, safety checks and VR teleop",
     pages: [
       { label: "Robots", href: "/studio/robots" },
       { label: "Autonomy", href: "/studio/autonomy" },
       { label: "Safety Tests", href: "/studio/safety" },
+      { label: "VR Teleop", href: "/studio/vr" },
     ],
   },
   {
@@ -66,8 +67,11 @@ export const MODULES: StudioModule[] = [
     id: "research",
     name: "Research",
     icon: "📊",
-    description: "Evaluation runs and results for the thesis",
-    pages: [{ label: "Evaluation", href: "/studio/evaluation" }],
+    description: "Evaluation runs and results for the thesis, and the study sessions",
+    pages: [
+      { label: "Evaluation", href: "/studio/evaluation" },
+      { label: "Study", href: "/studio/study" },
+    ],
   },
   {
     id: "admin",

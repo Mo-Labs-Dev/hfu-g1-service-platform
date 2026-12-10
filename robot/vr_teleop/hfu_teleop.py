@@ -143,6 +143,29 @@ def main():
     if hands and not real:
         os.environ["HFU_XR_NO_DEADMAN"] = "1"   # dry run only: hands follow without trigger
 
+    os.environ["HFU_TELEOP_MODE"] = "real" if real else "dry"
+    import hfu_xr_server
+    hfu_xr_server.STATE.run_mode = os.environ["HFU_TELEOP_MODE"]
+
+    # ---- keys: Unitree listens with sshkeyboard (r = start following, q = quit). We keep that in a terminal and
+    # also hand the same handler to our server, so Studio can press r (dry only) / q. Under Studio there is no
+    # terminal, so the keyboard listener is skipped there.
+    import sshkeyboard
+    real_listen = sshkeyboard.listen_keyboard
+
+    def listen(on_press=None, **kw):
+        def handler(key):
+            if key == "r":
+                hfu_xr_server.STATE.started = True
+                if hfu_xr_server.STATE.stats is not None:
+                    hfu_xr_server.STATE.stats.mark_started()
+            on_press(key)
+        hfu_xr_server.STATE.on_press = handler
+        if sys.stdin is not None and sys.stdin.isatty():
+            return real_listen(on_press=handler, **kw)
+        print("[hfu] no terminal - start/quit from Studio (VR Teleop page)", flush=True)
+    sshkeyboard.listen_keyboard = listen
+
     # ---- patches (before Unitree's script imports these names)
     import teleimager.client as tic
     tic.TeleImageClient.scan = staticmethod(lambda *a, **k: (fake_camera_config(), True))
@@ -175,13 +198,16 @@ def main():
                 "--arm", "G1_29", "--motion",
                 "--input-mode", "hand" if hands else "controller",
                 "--display-mode", "immersive"]
-    if NET:
-        sys.argv += ["--network-interface", NET]
+    net = NET
+    if not real and not os.environ.get("G1_NET_IF"):
+        net = "lo"                                  # dry run never talks on the robot network
+    if net:
+        sys.argv += ["--network-interface", net]
     elif real:
         print("No interface on the robot network (192.168.123.x) - is G1 connected? Stopped.")
         sys.exit(1)
     print("[hfu] %s | input %s | arms only | Thor interface %s" % (
-        "REAL G1" if real else "DRY RUN", "hands" if hands else "controllers (right trigger = deadman)", NET), flush=True)
+        "REAL G1" if real else "DRY RUN", "hands" if hands else "controllers (right trigger = deadman)", net), flush=True)
     runpy.run_path(sys.argv[0], run_name="__main__")
 
 
