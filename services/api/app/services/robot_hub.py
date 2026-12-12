@@ -53,6 +53,18 @@ def get_json(url: str, timeout: float = 1.5):
 
 
 def post_json(url: str, payload: dict | None = None, timeout: float = 3.0) -> tuple[int, object]:
+    code, body = _post_json(url, payload, timeout)
+    if url == f"{VOICE}/speak" and code < 400 and isinstance(payload, dict) and payload.get("gestures", True):
+        try:                                  # whatever G1 says: hands move while it talks (talk_gestures rules)
+            from app.services import talk_gestures
+            ends = body.get("ends_in_ms") if isinstance(body, dict) else None
+            talk_gestures.gesture_for(str(payload.get("text", "")), ends if isinstance(ends, int) else None)
+        except Exception:
+            pass
+    return code, body
+
+
+def _post_json(url: str, payload: dict | None = None, timeout: float = 3.0) -> tuple[int, object]:
     data = json.dumps(payload or {}).encode()
     req = urllib.request.Request(url, data=data, method="POST",
                                  headers={"Content-Type": "application/json"})

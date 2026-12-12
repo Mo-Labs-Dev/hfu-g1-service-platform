@@ -228,3 +228,19 @@ def test_boost_brings_quiet_speech_to_normal_level():
     assert 0.05 < rms < 0.12 and np.abs(out).max() <= 1.0
     loud = speech(1.0, amp=12000)
     assert np.allclose(boost(loud), loud.astype(np.float32) / 32768.0)   # never turned down
+
+
+def test_study_question_window_needs_no_wake_word():
+    f = Fake(["How does the machine work?", "äh", "Wie lange dauert das?"])
+    lst = VoiceListener(f.transcribe, f.dispatch, f.say, clock=lambda: f.t)
+    window = {"lang": "en"}
+    lst.study_lang = lambda: window["lang"]
+    lst.on_utterance(np.zeros(8000, np.int16))
+    assert f.cmds == ["how does the machine work"]           # no "Hey G1" needed in the window
+    f.t = 10.0
+    lst.on_utterance(np.zeros(8000, np.int16))
+    assert len(f.cmds) == 1 and "Yes?" not in f.said          # fragments are ignored, no "Yes?"
+    window["lang"] = None                                     # window closed
+    f.t = 40.0
+    lst.on_utterance(np.zeros(8000, np.int16))
+    assert len(f.cmds) == 1                                   # normal rules again: wake word needed

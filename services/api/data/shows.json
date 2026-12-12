@@ -36,5 +36,51 @@
    "days": []
   },
   "updated": "2026-12-02T17:04:50"
+ },
+ {
+  "id": "show_mxbshoz7",
+  "title": "Lab tour: H 1.02, H 1.03",
+  "lang": "en",
+  "description": "Built from places",
+  "steps": [
+   {
+    "type": "walk",
+    "destination": "h_1_02"
+   },
+   {
+    "type": "explain",
+    "destination": "h_1_02",
+    "extra_en": "here is the office room",
+    "extra_de": ""
+   },
+   {
+    "type": "pause",
+    "text": "Questions at H 1.02 – press Continue to go on"
+   },
+   {
+    "type": "walk",
+    "destination": "h_1_03"
+   },
+   {
+    "type": "explain",
+    "destination": "h_1_03",
+    "extra_en": "here is the office room",
+    "extra_de": ""
+   },
+   {
+    "type": "pause",
+    "text": "Questions at H 1.03 – press Continue to go on"
+   },
+   {
+    "type": "home"
+   }
+  ],
+  "repeat": 1,
+  "schedule": {
+   "enabled": false,
+   "times": [],
+   "days": []
+  },
+  "updated": "2026-12-06T13:00:23"
  }
 ]

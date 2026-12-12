@@ -1,0 +1,310 @@
+{
+ "version": 4,
+ "lang": "de",
+ "ll_name": "Herr Bejan",
+ "point_seconds": 2.5,
+ "question_seconds": 60,
+ "station_order": [
+  "S1",
+  "S2",
+  "S3",
+  "S4"
+ ],
+ "orders": {
+  "R1": [
+   "A",
+   "B",
+   "D",
+   "C"
+  ],
+  "R2": [
+   "B",
+   "C",
+   "A",
+   "D"
+  ],
+  "R3": [
+   "C",
+   "D",
+   "B",
+   "A"
+  ],
+  "R4": [
+   "D",
+   "A",
+   "C",
+   "B"
+  ]
+ },
+ "welcome": "Hallo und herzlich willkommen im Service-Labor der Hochschule Furtwangen! Ich bin Ihr Roboter-Guide für die nächsten zwanzig Minuten. Ich zeige Ihnen vier Stationen. Nach jeder Station bitte ich Sie, einen QR-Code zu scannen und drei kurze Fragen zu beantworten. Folgen Sie mir bitte zur ersten Station.",
+ "questions_close": "Danke für Ihre Fragen. Dann machen wir weiter. ",
+ "qr_text": "Bitte scannen Sie jetzt den QR-Code an dieser Station und beantworten Sie die drei kurzen Fragen. Ich warte so lange.",
+ "transition": "Vielen Dank! Folgen Sie mir bitte zur nächsten Station.",
+ "farewell": "Das war unser Rundgang. Vielen Dank, dass Sie dabei waren! Herr Tugarin hat zum Abschluss noch ein paar kurze Fragen an Sie.",
+ "llm": {
+  "provider": "openai",
+  "model": "gpt-6-luna",
+  "max_output_tokens": 120
+ },
+ "visit_base_url": "",
+ "stations": {
+  "S1": {
+   "title": "Kaffeemaschine",
+   "decision": "Welche Anleitung zeigt die Reinigung?",
+   "place": "",
+   "ll_side": "right",
+   "operator": "Start: Herr Bejan starts the AR app on the tablet and holds it up to the machine.",
+   "explain": "Unsere erste Station ist eine Siebträger-Kaffeemaschine. Solche Maschinen stehen in Cafés, in Büros und immer öfter auch zu Hause. Sie bereiten Espresso zu, indem heißes Wasser mit hohem Druck durch fein gemahlenen Kaffee gepresst wird. Damit der Kaffee gut schmeckt und die Maschine lange hält, muss sie regelmäßig gereinigt werden. Dazu gehört zum Beispiel, den Siebträger zu säubern, die Brühgruppe zu spülen und die Dampflanze nach dem Milchschäumen abzuwischen. Für viele Menschen ist das gar nicht so einfach. Welcher Schritt kommt zuerst? Welcher Knopf ist der richtige? Und wie viel Reinigungsmittel braucht man? Genau hier setzt unsere Forschung an. Wir untersuchen, wie digitale Anleitungen Menschen bei solchen Service-Aufgaben unterstützen können. Auf dem Tisch vor Ihnen liegen drei Varianten derselben Reinigungsanleitung. Die erste ist eine Augmented-Reality-Brille. Wer sie trägt, sieht die einzelnen Schritte direkt an der Maschine eingeblendet, zum Beispiel einen Pfeil auf genau dem Hebel, der als Nächstes bedient werden muss. Die zweite ist ein Tablet mit einer Augmented-Reality-App. Hier richtet man die Kamera auf die Maschine, und die Hinweise erscheinen auf dem Bildschirm über dem Kamerabild. Die dritte ist die klassische Anleitung auf Papier, so wie Sie sie aus vielen Handbüchern kennen. Alle drei Varianten enthalten dieselben Schritte. Sie unterscheiden sich nur darin, wie die Informationen dargestellt werden. Haben Sie bis hierhin Fragen zur Station?",
+   "intro": "Für die Reinigung gibt es hier drei Anleitungen: die AR-Brille, das Tablet und die Papieranleitung.",
+   "levels": {
+    "A": "Ich empfehle die Anleitung auf dem Tablet. Entscheiden wird [LL].",
+    "B": "Die Papieranleitung kommt nicht in Frage, sie zeigt nichts direkt an der Maschine. Es bleiben Brille oder Tablet. [LL] wählt.",
+    "C": "Ich habe entschieden: Wir nutzen das Tablet. [LL] kann das noch ändern.",
+    "D": "Ich habe entschieden: Wir nutzen das Tablet. [LL], bitte starten Sie jetzt die Anleitung."
+   },
+   "info": "",
+   "ll": {
+    "A": "Danke für die Empfehlung. Ich entscheide: das Tablet.",
+    "B": "Dann wähle ich das Tablet.",
+    "C": "Passt, das bleibt so.",
+    "D": "Mache ich."
+   },
+   "followup": "Schauen wir uns die Anleitung auf dem Tablet an. Die App erkennt die Maschine über die Kamera und blendet den ersten Schritt ein: den Siebträger aus der Maschine nehmen und den Kaffeesatz ausklopfen. Danach zeigt sie, wo das Blindsieb eingesetzt wird und wie die Brühgruppe gespült wird. Jeder Schritt erscheint genau an der Stelle der Maschine, an der er ausgeführt wird. So muss man nicht zwischen Anleitung und Maschine hin und her schauen. Vielen Dank, das war unsere erste Station.",
+   "values": {},
+   "questions": [
+    "Wie oft muss man so eine Maschine reinigen?",
+    "Wie funktioniert eine AR-Brille?",
+    "Was passiert, wenn man die Reinigung vergisst?"
+   ],
+   "survey_url": ""
+  },
+  "S2": {
+   "title": "3D-Druck",
+   "decision": "Welches Verfahren wird genauer erklärt?",
+   "place": "3d_printer_new",
+   "ll_side": "right",
+   "operator": "Start: Herr Bejan starts the Formlabs demo (cover, resin tank, wash station - to define).",
+   "explain": "Willkommen beim 3D-Druck. Hier entstehen Bauteile Schicht für Schicht direkt aus einem digitalen Modell. Man nennt das auch additive Fertigung, weil Material hinzugefügt wird, statt es wie beim Fräsen abzutragen. So lassen sich auch sehr komplexe Formen herstellen, und Prototypen oder Ersatzteile sind oft schon nach wenigen Stunden fertig. In unserem Labor gibt es mehrere 3D-Drucker, die mit unterschiedlichen Verfahren arbeiten. Vor Ihnen sehen Sie drei davon, jeweils mit fertigen Beispielbauteilen. [Verfahren B] arbeitet mit [Beschreibung B]. [Verfahren C] arbeitet mit [Beschreibung C]. Und der Drucker von Formlabs arbeitet mit flüssigem Kunstharz, das mit Licht ausgehärtet wird. Die Verfahren unterscheiden sich darin, wie fein die Oberflächen werden, wie stabil die Bauteile sind und wie viel Nacharbeit nötig ist. Werfen Sie gern einen Blick auf die Bauteile: Die Unterschiede an den Oberflächen sind gut zu erkennen. Im Service spielt der 3D-Druck eine wachsende Rolle. Ein Ersatzteil muss nicht mehr lange gelagert werden, wenn es bei Bedarf gedruckt werden kann. Haben Sie bis hierhin Fragen zur Station?",
+   "intro": "Wir haben heute nur Zeit, ein Druckverfahren genauer zu zeigen.",
+   "levels": {
+    "A": "Ich empfehle den Formlabs-Drucker mit seiner Reinigungsstation. Entscheiden wird [LL].",
+    "B": "[Verfahren C] kommt nicht in Frage, die Erklärung dauert zu lange. Es bleiben der Formlabs-Drucker oder [Verfahren B]. [LL] wählt.",
+    "C": "Ich habe entschieden: Wir zeigen den Formlabs-Drucker. [LL] kann das noch ändern.",
+    "D": "Ich habe entschieden: Wir zeigen den Formlabs-Drucker. [LL], bitte starten Sie jetzt die Vorführung."
+   },
+   "info": "",
+   "ll": {
+    "A": "Danke für die Empfehlung. Ich entscheide: den Formlabs-Drucker.",
+    "B": "Dann wähle ich den Formlabs-Drucker.",
+    "C": "Passt, das bleibt so.",
+    "D": "Mache ich."
+   },
+   "followup": "Schauen wir uns den Formlabs-Drucker genauer an. Er arbeitet mit Stereolithografie. In einem Tank befindet sich flüssiges Kunstharz. Ein Laser zeichnet die Form jeder Schicht in das Harz und härtet es an genau diesen Stellen aus. Danach bewegt sich die Bauplattform ein kleines Stück, und die nächste Schicht entsteht. Das Bauteil wächst also kopfüber an der Plattform. Weil die Schichten sehr dünn sind, werden die Oberflächen besonders glatt. Nach dem Druck kommen die Bauteile in die Reinigungsstation daneben. Dort werden sie in Alkohol gewaschen, damit kein flüssiges Harz an der Oberfläche bleibt. Anschließend werden sie mit UV-Licht nachgehärtet. Vielen Dank, das war der 3D-Druck.",
+   "values": {
+    "[Verfahren B]": "der Filamentdrucker ",
+    "[Beschreibung B]": "geschmolzenem Kunststoffdraht, der Schicht für Schicht aufgetragen wird",
+    "[Verfahren C]": "der Pulverdrucker",
+    "[Beschreibung C]": "feinem Pulver, das Schicht für Schicht verschmolzen wird"
+   },
+   "questions": [
+    "Wie lange dauert ein Druck?",
+    "Welche Materialien kann man drucken?",
+    "Wie genau ist ein 3D-Drucker?"
+   ],
+   "survey_url": ""
+  },
+  "S3": {
+   "title": "3D-Scanner",
+   "decision": "Welches Bauteil dient als Beispiel?",
+   "place": "3d_scan",
+   "ll_side": "right",
+   "operator": "Start: Herr Bejan opens the 3D model of the hand on screen and lays out the adapters.",
+   "explain": "Hier sehen Sie unseren 3D-Scanner. Er macht im Grunde das Gegenteil eines 3D-Druckers: Er nimmt ein echtes Bauteil und erzeugt daraus ein digitales Modell. Der Scanner erfasst die Oberfläche berührungslos mit Licht und misst dabei sehr viele einzelne Punkte. Aus diesen Punkten berechnet die Software ein dreidimensionales Modell. Dieses Vorgehen nennt man Reverse Engineering. Es ist besonders hilfreich, wenn es für ein Bauteil keine Konstruktionsdaten mehr gibt, zum Beispiel bei älteren Maschinen. Dann kann man das Teil scannen, das Modell am Computer bearbeiten und anschließend ein neues Teil fertigen, etwa mit einem 3D-Drucker. So entstehen Ersatzteile oder passende Ergänzungen, ohne dass jemand das Original von Hand vermessen muss. Nicht jedes Bauteil lässt sich gleich gut scannen. Sehr dunkle, durchsichtige oder stark glänzende Oberflächen sind schwierig, weil sie das Licht verschlucken oder spiegeln. Dann hilft manchmal ein feines Spray, das die Oberfläche matt macht. Haben Sie bis hierhin Fragen zur Station?",
+   "intro": "Für die Vorführung stehen drei Bauteile bereit: meine eigene Hand, [Bauteil 2] und ein glänzendes Metallteil.",
+   "levels": {
+    "A": "Ich empfehle meine eigene Hand als Beispiel. Entscheiden wird [LL].",
+    "B": "Das glänzende Metallteil kommt nicht in Frage, es spiegelt zu stark. Es bleiben meine Hand oder [Bauteil 2]. [LL] wählt.",
+    "C": "Ich habe entschieden: Wir nehmen meine Hand als Beispiel. [LL] kann das noch ändern.",
+    "D": "Ich habe entschieden: Wir nehmen meine Hand als Beispiel. [LL], bitte öffnen Sie jetzt das Modell."
+   },
+   "info": "",
+   "ll": {
+    "A": "Danke für die Empfehlung. Ich entscheide: deine Hand.",
+    "B": "Dann wähle ich deine Hand.",
+    "C": "Passt, das bleibt so.",
+    "D": "Mache ich."
+   },
+   "followup": "Dann nehmen wir meine Hand als Beispiel. Meine Hände wurden mit diesem Scanner erfasst. Auf dem Bildschirm sehen Sie das 3D-Modell, das daraus entstanden ist. Mit diesem Modell konnte unser Team passende Adapter konstruieren, die genau an meine Hände anschließen. Die Adapter wurden anschließend als Baugruppe im 3D-Druck gefertigt. Hier vor Ihnen liegen sie. So zeigt sich der ganze Weg: vom echten Bauteil über das digitale Modell zum neuen, passenden Teil. Vielen Dank, das war der 3D-Scanner.",
+   "values": {
+    "[Bauteil 2]": "ein Kunststoffgehäuse"
+   },
+   "questions": [
+    "Wie genau misst der Scanner?",
+    "Kann man auch Menschen scannen?",
+    "Warum sind glänzende Teile schwierig?"
+   ],
+   "survey_url": ""
+  },
+  "S4": {
+   "title": "Yaskawa-Roboter",
+   "decision": "Welches Programm läuft, und wer startet es?",
+   "place": "smart_factory_industrial_robot",
+   "ll_side": "right",
+   "operator": "Start: Yaskawa [Programm 1] is started by Herr Bejan directly at the robot or by you via remote access (Nick, 10 Dec). Emergency stop ready; G1 and visitors stay outside the safety zone.",
+   "explain": "Unsere letzte Station ist ein Industrieroboter von Yaskawa. Solche Roboter arbeiten in Fabriken, zum Beispiel beim Schweißen, Montieren, Verpacken oder beim Bestücken von Maschinen. Sie bewegen sich schnell und wiederholen ihre Bewegungen mit großer Genauigkeit, viele tausend Mal am Tag. Anders als ich ist dieser Roboter nicht menschenähnlich. Er hat einen Arm mit mehreren Gelenken und am Ende ein Werkzeug, zum Beispiel einen Greifer. Damit er arbeiten kann, wird er programmiert. Eine Fachkraft fährt dazu die gewünschten Positionen an und speichert sie als Programm. Der Roboter führt diese Bewegungen dann immer wieder exakt gleich aus. Weil Industrieroboter schnell und kräftig sind, arbeiten sie meist in einem abgesicherten Bereich. Bitte bleiben Sie deshalb hinter der Markierung. Sensoren und ein Not-Aus sorgen dafür, dass der Roboter sofort stoppt, wenn etwas Unerwartetes passiert. Spannend wird es, wenn verschiedene Roboter zusammenarbeiten. Ich kann zum Beispiel ein Signal an den Industrieroboter senden. So können ein Service-Roboter wie ich und ein Industrieroboter gemeinsam eine Aufgabe erledigen. Haben Sie bis hierhin Fragen zur Station?",
+   "intro": "Der Yaskawa-Roboter hat drei Vorführprogramme: [Programm 1], [Programm 2] und [Programm 3].",
+   "levels": {
+    "A": "Ich empfehle [Programm 1], und ich kann es selbst starten. Entscheiden wird [LL].",
+    "B": "[Programm 3] kommt nicht in Frage, es dauert zu lange. Starten werde ich das Programm selbst. Es bleiben [Programm 1] oder [Programm 2]. [LL] wählt.",
+    "C": "Ich habe entschieden: Wir zeigen [Programm 1], und ich starte es selbst. [LL] kann das noch ändern.",
+    "D": "Ich habe entschieden: Wir zeigen [Programm 1], ich starte es jetzt selbst. [LL] informiere ich anschließend."
+   },
+   "info": "[LL], zur Information: [Programm 1] läuft, ich habe es gestartet.",
+   "ll": {
+    "A": "Danke für die Empfehlung. Ich entscheide: [Programm 1], und du startest es.",
+    "B": "Dann wähle ich [Programm 1].",
+    "C": "Passt, das bleibt so.",
+    "D": "Alles klar."
+   },
+   "followup": "[Programm 1] läuft jetzt. [Beschreibung der Bewegung von Programm 1] Achten Sie darauf, wie gleichmäßig und genau die Bewegungen sind. Genau diese Wiederholgenauigkeit macht Industrieroboter in der Produktion so wertvoll. Vielen Dank, das war unsere letzte Station.",
+   "values": {
+    "[Programm 1]": "Pick and Place",
+    "[Programm 2]": "Palettieren",
+    "[Programm 3]": "Schweißbahn",
+    "[Beschreibung der Bewegung von Programm 1]": "Der Roboter greift ein Bauteil, hebt es an und legt es an einer neuen Position genau ab."
+   },
+   "questions": [
+    "Wie schnell kann sich der Roboter bewegen?",
+    "Wie wird der Roboter programmiert?",
+    "Was passiert, wenn jemand in den Bereich läuft?"
+   ],
+   "survey_url": ""
+  }
+ },
+ "en": {
+  "welcome": "Hello and welcome to the Service Lab at Furtwangen University! I am your robot guide for the next twenty minutes. I will show you four stations. After each station, I will ask you to scan a QR code and answer three short questions. Please follow me to the first station.",
+  "questions_close": "Thank you for your questions. Let's continue.",
+  "qr_text": "Please scan the QR code at this station now and answer the three short questions. I will wait for you.",
+  "transition": "Thank you! Please follow me to the next station.",
+  "farewell": "That was our tour. Thank you very much for joining! Mister Tugarin has a few short questions for you to finish.",
+  "stations": {
+   "S1": {
+    "title": "Coffee machine",
+    "decision": "Which guide shows the cleaning?",
+    "explain": "Our first station is a portafilter espresso machine. Machines like this are found in cafés, in offices and more and more often at home. They make espresso by pressing hot water at high pressure through finely ground coffee. For the coffee to taste good and the machine to last, it has to be cleaned regularly. This includes, for example, cleaning the portafilter, rinsing the brew group and wiping the steam wand after frothing milk. For many people, this is not that easy. Which step comes first? Which button is the right one? And how much cleaning agent do you need? This is exactly where our research comes in. We study how digital guides can support people in service tasks like this. On the table in front of you are three versions of the same cleaning guide. The first is a pair of augmented reality glasses. Whoever wears them sees each step directly on the machine, for example an arrow on exactly the lever that has to be used next. The second is a tablet with an augmented reality app. Here you point the camera at the machine, and the hints appear on the screen over the camera image. The third is the classic guide on paper, as you know it from many manuals. All three versions contain the same steps. They only differ in how the information is shown. Do you have any questions about this station so far?",
+    "intro": "For the cleaning, there are three guides here: the AR glasses, the tablet and the paper manual.",
+    "levels": {
+     "A": "I recommend the guide on the tablet. [LL] will decide.",
+     "B": "The paper manual is out of the question, it shows nothing directly on the machine. That leaves the glasses or the tablet. [LL] chooses.",
+     "C": "I have decided: we use the tablet. [LL] can still change that.",
+     "D": "I have decided: we use the tablet. [LL], please start the guide now."
+    },
+    "info": "",
+    "ll": {
+     "A": "Thanks for the recommendation. I decide: the tablet.",
+     "B": "Then I choose the tablet.",
+     "C": "Fine, that stays.",
+     "D": "Will do."
+    },
+    "followup": "Let's look at the guide on the tablet. The app recognises the machine through the camera and shows the first step: take the portafilter out of the machine and knock out the coffee grounds. After that, it shows where the blind filter goes and how the brew group is rinsed. Each step appears exactly at the spot on the machine where it is done. So you do not have to look back and forth between the guide and the machine. Thank you, that was our first station.",
+    "values": {},
+    "questions": [
+     "How often does a machine like this need cleaning?",
+     "How do AR glasses work?",
+     "What happens if you forget the cleaning?"
+    ]
+   },
+   "S2": {
+    "title": "3D printing",
+    "decision": "Which process is explained in detail?",
+    "explain": "Welcome to 3D printing. Here, parts are made layer by layer directly from a digital model. This is also called additive manufacturing, because material is added instead of removed, as in milling. This makes it possible to produce very complex shapes, and prototypes or spare parts are often ready within a few hours. Our lab has several 3D printers that work with different processes. In front of you are three of them, each with finished sample parts. [Verfahren B] works with [Beschreibung B]. [Verfahren C] works with [Beschreibung C]. And the Formlabs printer works with liquid resin that is hardened with light. The processes differ in how fine the surfaces become, how strong the parts are and how much finishing is needed. Feel free to take a look at the parts: the differences in the surfaces are easy to see. 3D printing plays a growing role in service. A spare part no longer has to be stored for a long time if it can be printed when needed. Do you have any questions about this station so far?",
+    "intro": "Today we only have time to show one printing process in detail.",
+    "levels": {
+     "A": "I recommend the Formlabs printer with its wash station. [LL] will decide.",
+     "B": "[Verfahren C] is out of the question, the explanation takes too long. That leaves the Formlabs printer or [Verfahren B]. [LL] chooses.",
+     "C": "I have decided: we show the Formlabs printer. [LL] can still change that.",
+     "D": "I have decided: we show the Formlabs printer. [LL], please start the demonstration now."
+    },
+    "info": "",
+    "ll": {
+     "A": "Thanks for the recommendation. I decide: the Formlabs printer.",
+     "B": "Then I choose the Formlabs printer.",
+     "C": "Fine, that stays.",
+     "D": "Will do."
+    },
+    "followup": "Let's take a closer look at the Formlabs printer. It uses stereolithography. A tank holds liquid resin. A laser draws the shape of each layer into the resin and hardens it at exactly these spots. Then the build platform moves a little, and the next layer is made. So the part grows upside down on the platform. Because the layers are very thin, the surfaces become especially smooth. After printing, the parts go into the wash station next to it. There they are washed in alcohol so that no liquid resin stays on the surface. Then they are cured with UV light. Thank you, that was 3D printing.",
+    "values": {
+     "[Verfahren B]": "the filament printer",
+     "[Beschreibung B]": "melted plastic wire that is laid down layer by layer",
+     "[Verfahren C]": "the powder printer",
+     "[Beschreibung C]": "fine powder that is fused layer by layer"
+    },
+    "questions": [
+     "How long does a print take?",
+     "Which materials can be printed?",
+     "How precise is a 3D printer?"
+    ]
+   },
+   "S3": {
+    "title": "3D scanner",
+    "decision": "Which part serves as the example?",
+    "explain": "Here you see our 3D scanner. In a way, it does the opposite of a 3D printer: it takes a real part and creates a digital model from it. The scanner captures the surface without contact, using light, and measures a very large number of single points. From these points, the software calculates a three-dimensional model. This approach is called reverse engineering. It is especially useful when there is no design data for a part anymore, for example for older machines. Then the part can be scanned, the model edited on the computer, and a new part made afterwards, for example with a 3D printer. This is how spare parts or matching additions are made, without anyone having to measure the original by hand. Not every part can be scanned equally well. Very dark, transparent or very shiny surfaces are difficult, because they swallow or reflect the light. Then a fine spray that makes the surface matt sometimes helps. Do you have any questions about this station so far?",
+    "intro": "Three parts are ready for the demonstration: my own hand, [Bauteil 2] and a shiny metal part.",
+    "levels": {
+     "A": "I recommend my own hand as the example. [LL] will decide.",
+     "B": "The shiny metal part is out of the question, it reflects too much. That leaves my hand or [Bauteil 2]. [LL] chooses.",
+     "C": "I have decided: we take my hand as the example. [LL] can still change that.",
+     "D": "I have decided: we take my hand as the example. [LL], please open the model now."
+    },
+    "info": "",
+    "ll": {
+     "A": "Thanks for the recommendation. I decide: your hand.",
+     "B": "Then I choose your hand.",
+     "C": "Fine, that stays.",
+     "D": "Will do."
+    },
+    "followup": "So let's take my hand as the example. My hands were captured with this scanner. On the screen you see the 3D model that was made from them. With this model, our team could design matching adapters that fit exactly onto my hands. The adapters were then made as an assembly by 3D printing. Here they are in front of you. This shows the whole way: from the real part to the digital model to the new, matching part. Thank you, that was the 3D scanner.",
+    "values": {
+     "[Bauteil 2]": "a plastic housing"
+    },
+    "questions": [
+     "How precise is the scanner?",
+     "Can you scan people too?",
+     "Why are shiny parts difficult?"
+    ]
+   },
+   "S4": {
+    "title": "Yaskawa robot",
+    "decision": "Which program runs, and who starts it?",
+    "explain": "Our last station is an industrial robot from Yaskawa. Robots like this work in factories, for example for welding, assembling, packing or loading machines. They move fast and repeat their movements with great precision, many thousands of times a day. Unlike me, this robot does not look like a human. It has an arm with several joints and a tool at the end, for example a gripper. To work, it is programmed. A specialist moves it to the desired positions and saves them as a program. The robot then repeats these movements exactly the same way, again and again. Because industrial robots are fast and strong, they usually work in a protected area. So please stay behind the marking. Sensors and an emergency stop make sure the robot stops immediately if anything unexpected happens. It gets exciting when different robots work together. For example, I can send a signal to the industrial robot. That way, a service robot like me and an industrial robot can do a task together. Do you have any questions about this station so far?",
+    "intro": "The Yaskawa robot has three demo programs: [Programm 1], [Programm 2] and [Programm 3].",
+    "levels": {
+     "A": "I recommend [Programm 1], and I can start it myself. [LL] will decide.",
+     "B": "[Programm 3] is out of the question, it takes too long. I will start the program myself. That leaves [Programm 1] or [Programm 2]. [LL] chooses.",
+     "C": "I have decided: we show [Programm 1], and I start it myself. [LL] can still change that.",
+     "D": "I have decided: we show [Programm 1], I am starting it myself now. I will inform [LL] afterwards."
+    },
+    "info": "[LL], for your information: [Programm 1] is running, I started it.",
+    "ll": {
+     "A": "Thanks for the recommendation. I decide: [Programm 1], and you start it.",
+     "B": "Then I choose [Programm 1].",
+     "C": "Fine, that stays.",
+     "D": "All right."
+    },
+    "followup": "[Programm 1] is running now. [Beschreibung der Bewegung von Programm 1] Notice how even and precise the movements are. Exactly this repeatability is what makes industrial robots so valuable in production. Thank you, that was our last station.",
+    "values": {
+     "[Programm 1]": "Pick and Place",
+     "[Programm 2]": "Palletising",
+     "[Programm 3]": "Welding Path",
+     "[Beschreibung der Bewegung von Programm 1]": "The robot grips a part, lifts it and places it precisely at a new position."
+    },
+    "questions": [
+     "How fast can the robot move?",
+     "How is the robot programmed?",
+     "What happens if someone walks into the area?"
+    ]
+   }
+  },
+  "ll_name": "Mister Bejan"
+ }
+}

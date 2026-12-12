@@ -324,6 +324,12 @@ async def speak_safety_slide(session_id: str, slide_id: str):
             status_code=503, detail="G1 speech bridge did not accept narration"
         )
 
+    try:                                   # hands move while G1 explains the slide
+        from app.services import talk_gestures
+        talk_gestures.gesture_for(narration)
+    except Exception:
+        pass
+
     # 'accepted' is NOT evidence that playback finished or the visitor listened.
     return {
         "session_id": session_id,

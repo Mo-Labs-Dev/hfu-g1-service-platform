@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import re
 import time
@@ -12,6 +13,8 @@ from dataclasses import dataclass, field
 import httpx
 
 from app.services.knowledge_service import format_knowledge, retrieve_knowledge
+
+logger = logging.getLogger(__name__)
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "g1-assistant")
@@ -59,6 +62,8 @@ LANGUAGE_RULES = {
 }
 
 JSON_RULE = 'Return a JSON object containing only an "answer" string.'
+WEB_RULE = ("You may search the web for current facts (weather, news, opening times, events). Answer in one to "
+            "three short spoken sentences, without links, URLs or source names in brackets.")
 SPOKEN_RULE = ("Return only the words you say out loud, nothing else. Never describe the conversation, "
                "the visitor or the rules.")
 
@@ -94,6 +99,22 @@ class Conversation:
     messages: deque[dict[str, str]] = field(default_factory=lambda: deque(maxlen=MAX_MESSAGES))
     updated_at: float = field(default_factory=time.monotonic)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+def now_context(language: str | None = None) -> str:
+    """Date and time in the lab (Furtwangen, Germany) - so "what time is it?" gets a real answer."""
+    from datetime import datetime
+    try:
+        from zoneinfo import ZoneInfo
+        now = datetime.now(ZoneInfo("Europe/Berlin"))
+    except Exception:
+        now = datetime.now()
+    days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+              "November", "December"]
+    return (f"CURRENT DATE AND TIME (data): {days[now.weekday()]}, {now.day} {months[now.month - 1]} {now.year}, "
+            f"{now.strftime('%H:%M')} in Furtwangen, Germany (Europe/Berlin). Use it when someone asks for the "
+            "time, the date or the day; say the time the way people say it in the answer language.")
 
 
 class InteractionService:
@@ -177,6 +198,38 @@ class InteractionService:
             raise RuntimeError("Missing AI answer")
         return validate_answer(parsed["answer"], max_chars)
 
+    async def _ask_online(self, messages: list, model: str, num_predict: int, max_chars: int,
+                          web: bool = True) -> str:
+        """Same conversation (lab knowledge, history, note, language rule) through the OpenAI Responses API.
+        The key comes only from OPENAI_API_KEY. Any problem -> RuntimeError -> the local model answers."""
+        key = os.environ.get("OPENAI_API_KEY", "").strip()
+        if not key:
+            raise RuntimeError("no OpenAI key")
+        system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+        system = system.replace(JSON_RULE, SPOKEN_RULE)
+        convo = [{"role": m["role"], "content": m["content"].replace("/no_think\n", "")}
+                 for m in messages if m["role"] in ("user", "assistant")]
+        body = {"model": model, "instructions": system + "\n\n" + WEB_RULE, "input": convo,
+                "max_output_tokens": max(300, num_predict * 2)}
+        if web:
+            body["tools"] = [{"type": "web_search"}]
+        async with httpx.AsyncClient(timeout=15.0 if web else 12.0) as client:
+            headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+            r = await client.post("https://api.openai.com/v1/responses", headers=headers, json=body)
+            if web and getattr(r, "status_code", 200) == 400:      # model without web search -> plain answer
+                body.pop("tools", None)
+                r = await client.post("https://api.openai.com/v1/responses", headers=headers, json=body)
+            r.raise_for_status()
+            res = r.json()
+        texts = [c.get("text", "") for item in res.get("output") or [] if item.get("type", "message") == "message"
+                 for c in item.get("content") or [] if c.get("type") == "output_text"]
+        text = " ".join(" ".join(texts).split()) or str(res.get("output_text") or "").strip()
+        text = re.sub(r"\s*\(\[[^\]]*\]\([^)]*\)\)|\[([^\]]+)\]\([^)]*\)|https?://\S+", lambda m: m.group(1) or "", text)
+        text = " ".join(text.split())                   # spoken: no links or source brackets
+        if not text:
+            raise RuntimeError("empty online answer")
+        return validate_answer(text, max_chars)
+
     async def _ask_clean(self, messages: list, num_predict: int, max_chars: int, language: str | None) -> str:
         """Whole answer; if the model "thinks out loud", ask once more firmly, then a friendly fallback."""
         try:
@@ -258,13 +311,28 @@ class InteractionService:
                     "speech_error": None, "speech_ends_in_ms": None,
                     "session_id": session_id if session_id and len(session_id) == 36 else str(uuid.uuid4()),
                     "history_messages": 0}
+        from app.services import study_service
+        if study_service.llm_mode() == "blocked" and source in ("app", "mic"):
+            # study session, decision moment etc.: the LLM never speaks (study module)
+            return {"question": question, "answer": "", "model": "study-blocked", "speech_accepted": False,
+                    "speech_error": None, "speech_ends_in_ms": None,
+                    "session_id": session_id if session_id and len(session_id) == 36 else str(uuid.uuid4()),
+                    "history_messages": 0}
         extras, num_predict = interaction_control.prompt_extras(settings)
+        study_rule = study_service.llm_rule(language)
+        if study_rule:                          # free questions at a study station: never about the decision
+            extras = [*extras, {"role": "system", "content": study_rule}]
         t0 = time.monotonic()
         from app.services import talk_cards_service
         fixed = talk_cards_service.fixed_answer(question, language)
+        if study_service.llm_provider() == "openai":    # study question window with Nick's OpenAI model
+            answer_q = await asyncio.to_thread(study_service.answer_question, question)
+            fixed = (answer_q, study_service.session_lang()) if answer_q else fixed
 
         sid, session = await self._get_session(session_id)
         streamed = None
+        used_model = OLLAMA_MODEL
+        extras = [*extras, {"role": "system", "content": now_context(language)}]   # models have no clock
         async with session.lock:
             session.updated_at = time.monotonic()
             if fixed is not None:
@@ -282,9 +350,20 @@ class InteractionService:
                       if language in LANGUAGE_RULES else []),
                     {"role": "user", "content": "/no_think\n" + question},
                 ]
-                if speak and STREAM_SPEECH:
+                online = None
+                if interaction_control.online_ready():     # online model (OpenAI) - local model as fallback
+                    try:
+                        online = await self._ask_online(messages, settings["online_model"], num_predict, max_chars)
+                        used_model = settings["online_model"]
+                    except Exception as exc:
+                        logger.warning("online answer failed, local model answers: %s", exc)
+                if online is not None:
+                    answer = online
+                elif speak and STREAM_SPEECH:
                     streamed = await self._stream_and_speak(messages, language, max_chars, num_predict)
-                if streamed is not None:
+                if online is not None:
+                    pass
+                elif streamed is not None:
                     answer = streamed["answer"]
                 else:
                     answer = await self._ask_clean(messages, num_predict, max_chars, language)
@@ -327,7 +406,7 @@ class InteractionService:
         return {
             "question": question,
             "answer": answer,
-            "model": OLLAMA_MODEL,
+            "model": used_model,
             "speech_accepted": speech_accepted,
             "speech_error": speech_error,
             "speech_ends_in_ms": speech_ends_in_ms,

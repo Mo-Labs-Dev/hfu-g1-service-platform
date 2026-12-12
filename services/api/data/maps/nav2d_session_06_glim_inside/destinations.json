@@ -1,0 +1,143 @@
+[
+ {
+  "name": "3d_printer_new",
+  "x": 6.522,
+  "y": 8.883,
+  "yaw": 0.3152,
+  "title_en": "3d printer new",
+  "title_de": "3d printer new",
+  "arrival_en": "",
+  "arrival_de": "",
+  "created": "2026-12-12 13:43:13",
+  "photo": "20261212154102"
+ },
+ {
+  "name": "3d_scan",
+  "x": 6.509,
+  "y": 8.513,
+  "yaw": -1.6537,
+  "title_en": "3D Scan",
+  "title_de": "3D Scan",
+  "arrival_en": "",
+  "arrival_de": "",
+  "created": "2026-12-12 13:45:05",
+  "photo": "20261212154040"
+ },
+ {
+  "name": "coffee_mac3",
+  "x": -5.396,
+  "y": -6.981,
+  "yaw": -0.9617,
+  "title_en": "coffee mac3",
+  "title_de": "coffee mac3",
+  "arrival_en": "",
+  "arrival_de": "",
+  "created": "2026-12-12 14:04:23",
+  "photo": "20261212153700"
+ },
+ {
+  "name": "h_1_02",
+  "x": -5.917,
+  "y": -4.072,
+  "yaw": 2.4477,
+  "title_en": "H 1.02",
+  "title_de": "H 1.02",
+  "arrival_en": "",
+  "arrival_de": "",
+  "created": "2026-12-06 12:57:27"
+ },
+ {
+  "name": "h_1_03",
+  "x": -1.062,
+  "y": 1.756,
+  "yaw": 2.4196,
+  "title_en": "H 1.03",
+  "title_de": "Office Room",
+  "arrival_en": "",
+  "arrival_de": "",
+  "created": "2026-12-06 12:42:49"
+ },
+ {
+  "name": "h_1_04",
+  "x": 1.397,
+  "y": 4.446,
+  "yaw": 2.2651,
+  "title_en": "H 1.04",
+  "title_de": "Office Room",
+  "arrival_en": "",
+  "arrival_de": "",
+  "created": "2026-12-06 12:46:18"
+ },
+ {
+  "name": "kitchen",
+  "x": -5.302,
+  "y": -6.817,
+  "yaw": -1.2347,
+  "title_en": "Kitchen",
+  "title_de": "Kitchen",
+  "arrival_en": "",
+  "arrival_de": "",
+  "created": "2026-12-06 12:57:57",
+  "photo": "20261212153927"
+ },
+ {
+  "name": "lounge_area",
+  "x": -5.008,
+  "y": -4.789,
+  "yaw": -0.7016,
+  "title_en": "Lounge area",
+  "title_de": "Lounge area",
+  "arrival_en": "",
+  "arrival_de": "",
+  "created": "2026-12-06 12:57:01",
+  "photo": "20261212153849"
+ },
+ {
+  "name": "rest_room",
+  "x": 15.368,
+  "y": 25.001,
+  "yaw": 2.0108,
+  "title_en": "Rest Room",
+  "title_de": "Rest Room",
+  "arrival_en": "",
+  "arrival_de": "",
+  "created": "2026-12-06 12:53:42",
+  "photo": "20261212153816"
+ },
+ {
+  "name": "smart_factory_industrial_robot",
+  "x": 8.31,
+  "y": 15.142,
+  "yaw": 2.6345,
+  "title_en": "Smart Factory Industrial Robot",
+  "title_de": "Smart Factory Industrial Robot",
+  "arrival_en": "",
+  "arrival_de": "",
+  "created": "2026-12-06 12:50:50",
+  "photo": "20261212154202"
+ },
+ {
+  "name": "team_workplace",
+  "x": 13.475,
+  "y": 19.706,
+  "yaw": 0.1384,
+  "title_en": "Team Workplace",
+  "title_de": "Team Workplace",
+  "arrival_en": "",
+  "arrival_de": "",
+  "created": "2026-12-06 12:52:04",
+  "photo": "20261212153747"
+ },
+ {
+  "name": "yaskawa_robot_prototype",
+  "x": 4.751,
+  "y": 11.927,
+  "yaw": -2.6855,
+  "title_en": "Yaskawa Robot Prototype",
+  "title_de": "Industrial Robot",
+  "arrival_en": "",
+  "arrival_de": "",
+  "created": "2026-12-06 12:48:14",
+  "photo": "20261212154131"
+ }
+]

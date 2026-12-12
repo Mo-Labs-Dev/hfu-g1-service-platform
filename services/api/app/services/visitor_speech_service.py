@@ -128,6 +128,12 @@ class VisitorSpeechService:
 
                         self.last_response = result
                         self.last_status = "accepted"
+                        try:                          # hands move while G1 greets
+                            from app.services import talk_gestures
+                            ends = result.get("ends_in_ms") if isinstance(result, dict) else None
+                            talk_gestures.gesture_for(status["welcome_text"], ends if isinstance(ends, int) else None)
+                        except Exception:
+                            pass
                         self.requests_accepted += 1
 
                         logger.info(

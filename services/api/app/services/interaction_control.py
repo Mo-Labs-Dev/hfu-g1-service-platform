@@ -28,14 +28,18 @@ _DATA = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "dat
 SETTINGS_FILE = os.path.expanduser(os.getenv("G1_INTERACTION_SETTINGS", os.path.join(_DATA, "interaction_settings.json")))
 LOG_FILE = os.path.expanduser(os.getenv("G1_INTERACTION_LOG", os.path.join(_DATA, "interaction_log.jsonl")))
 
-SOURCES = ("app", "mic", "studio", "operator")
+SOURCES = ("app", "mic", "studio", "operator", "visitor")
 LENGTHS = {
     "short": ("Answer in one or two short sentences.", 120),
     "normal": ("Answer usually in 1 to 3 short sentences.", 250),
     "long": ("You may answer in up to 5 sentences when the question needs it.", 400),
 }
 NOTE_MAX = 500
-DEFAULT = {"app_talk": True, "speak_answers": True, "reply_length": "normal", "note": ""}
+DEFAULT = {"app_talk": True, "speak_answers": True, "reply_length": "normal", "note": "",
+           "online": False, "online_model": "gpt-6-luna",
+           "greet_hands": True,     # "Hallo G1" -> open hand towards the person / wave
+           "handshake": False}      # real handshake / high five only on request AND when this is on
+ONLINE_MODELS = ("gpt-6-luna",)       # small, fast (Nick's choice for the study); more can be added here
 PAUSED_REPLY = {
     "en": "Sorry, I'm not taking questions in the app right now. Please ask a member of the lab team.",
     "de": "Entschuldigung, ich beantworte gerade keine Fragen über die App. Bitte fragen Sie das Laborteam.",
@@ -61,6 +65,10 @@ def load_settings() -> dict:
     if s["reply_length"] not in LENGTHS:
         s["reply_length"] = "normal"
     s["app_talk"], s["speak_answers"] = bool(s["app_talk"]), bool(s["speak_answers"])
+    s["online"] = bool(s["online"])
+    s["greet_hands"], s["handshake"] = bool(s["greet_hands"]), bool(s["handshake"])
+    if s["online_model"] not in ONLINE_MODELS:
+        s["online_model"] = ONLINE_MODELS[0]
     s["note"] = str(s["note"] or "")[:NOTE_MAX]
     return s
 
@@ -68,9 +76,13 @@ def load_settings() -> dict:
 def save_settings(change: dict) -> dict:
     with _lock:
         s = load_settings()
-        for k in ("app_talk", "speak_answers"):
+        for k in ("app_talk", "speak_answers", "online", "greet_hands", "handshake"):
             if k in change and change[k] is not None:
                 s[k] = bool(change[k])
+        if change.get("online_model") is not None:
+            if change["online_model"] not in ONLINE_MODELS:
+                raise ValueError("unknown online model")
+            s["online_model"] = change["online_model"]
         if change.get("reply_length") is not None:
             if change["reply_length"] not in LENGTHS:
                 raise ValueError("reply_length must be short, normal or long")
@@ -87,6 +99,11 @@ def save_settings(change: dict) -> dict:
         os.replace(tmp, SETTINGS_FILE)
     _emit({"type": "interaction_settings", "data": s})
     return s
+
+
+def online_ready() -> bool:
+    """Online answers: switched on in Studio AND the OpenAI key is on the Thor (never stored here)."""
+    return load_settings()["online"] and bool(os.environ.get("OPENAI_API_KEY", "").strip())
 
 
 def prompt_extras(settings: dict | None = None) -> tuple[list[dict], int]:

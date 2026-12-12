@@ -1,0 +1,17 @@
+[
+  {
+    "id": "92e3266dfa",
+    "title": "Hip hop",
+    "created": "2026-12-05 13:11",
+    "source": "https://assets.mixkit.co/videos/415/415-720.mp4",
+    "seconds": 12.0,
+    "metrics": {
+      "coverage": 1.0,
+      "collisions": 245,
+      "follow": 0.507,
+      "stability": 0.222
+    },
+    "in_app": true,
+    "anchored": true
+  }
+]

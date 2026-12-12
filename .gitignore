@@ -36,3 +36,9 @@ services/api/data/study.json
 services/api/data/study_log.jsonl
 services/api/data/audience_url.txt
 robot/vr_teleop/logs/
+services/api/data/objects/
+
+# visitor page (permanent QR)
+services/api/data/lab_visit.json
+services/api/data/lab_feedback.jsonl
+services/api/data/public_url.txt

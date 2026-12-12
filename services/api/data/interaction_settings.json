@@ -1,0 +1,10 @@
+{
+  "app_talk": true,
+  "speak_answers": true,
+  "reply_length": "short",
+  "note": "",
+  "online": true,
+  "online_model": "gpt-6-luna",
+  "greet_hands": true,
+  "handshake": true
+}

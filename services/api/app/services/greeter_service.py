@@ -381,6 +381,12 @@ class RealIO:
 
     def brain_state(self) -> str:
         try:
+            from app.services import study_service
+            if study_service.llm_mode() != "off":
+                return "show"                                  # study session: no greetings
+        except Exception:
+            pass
+        try:
             from app.services import dance_service
             if dance_service.get().running():
                 return "show"                                  # G1 is dancing: no greeting

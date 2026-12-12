@@ -1,0 +1,1 @@
+{"started": "2026-11-30T15:15:12", "route": "goto:test12", "kind": "goto", "samples": [[0.0, -0.263, -0.506, -0.043, "planning"], [20.5, -0.262, -0.51, -0.044, "recovering"]], "blocked": [], "result": "cancelled", "duration_s": 122.6, "length_m": 0.0}

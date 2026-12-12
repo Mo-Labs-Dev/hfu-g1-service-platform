@@ -182,8 +182,27 @@ class VoiceListener:
         self.MAX_FREE_TURNS = 4
         self.thinking = False                                 # head light: blue while answering
         self.light = lambda state: None                       # head light (set in start())
+        self.silent = lambda: False                           # study session: G1 answers nothing (start())
+        self.study_lang = lambda: None                        # study question window: its language, else None
 
     # ---------------------------------------------------------------- head light
+    GREET_EVERY_S = 45.0                         # one greeting with the hands per 45 s, else just "Ja?"
+
+    def _greet_ok(self, command: str, text: str = "") -> bool:
+        """A real greeting ("Hallo G1", "Hi G1", "Guten Morgen") - "Hey G1" alone stays the short "Ja?"."""
+        if self.clock() - getattr(self, "last_greet", -1e9) < self.GREET_EVERY_S:
+            return False
+        first = (normalise(text).split() or [""])[0]
+        if not command and first not in ("hallo", "hello", "hi", "hallöchen", "servus", "moin"):
+            return False
+        try:
+            from app.services import greet_service, study_service
+            if study_service.llm_mode() != "off":
+                return False
+            return not command or greet_service.is_greeting(command)
+        except Exception:
+            return False
+
     def light_state(self) -> str:
         if self.thinking:
             return "thinking"
@@ -307,12 +326,31 @@ class VoiceListener:
             lang = self.forced_lang() or lang                 # Administration -> Settings -> G1 language
         except Exception:
             pass
+        try:
+            study_lang = self.study_lang()                    # study question window open (de / en) or None
+        except Exception:
+            study_lang = None
+        if study_lang:
+            lang = study_lang                                 # answers in the session's language
         self.state["last_heard"] = text
         self.state["recent"] = (self.state.get("recent", []) + [text])[-6:]
         if self.is_echo(text):
             self.state["echo_dropped"] += 1           # G1 heard itself -> never answer that
             return
+        try:
+            if self.silent():                            # study decision moment etc.: never answer
+                self.state["silenced"] = self.state.get("silenced", 0) + 1
+                return
+        except Exception:
+            pass
         woke, command = split_wake(text)
+        if study_lang:
+            # study question window: G1 has just asked "Any questions?" - visitors ask without "Hey G1".
+            # Very short fragments ("ja", "ähm") are ignored instead of answered with "Ja?".
+            if not woke:
+                woke, command = True, normalise(text)
+            if len(command.split()) < 2:
+                return
         if woke:
             self.free_turns = 0
         in_talk = t_end < self.talk_until
@@ -330,6 +368,15 @@ class VoiceListener:
         if len(command.split()) < 2:
             if command and self.BYE.search(command):
                 pass                                     # "Hey G1, thanks" -> handled below
+            elif self._greet_ok(command, text):          # "Hallo G1!" -> greet with the hands, not just "Ja?"
+                self.last_greet = self.clock()
+                reply, speak_s = self.dispatch("hallo", lang)
+                self.remember_reply(reply)
+                self.mute_for(max(speak_s or 0.0, self.speech_seconds(reply)) + self.ECHO_TAIL_S)
+                self._open_conversation(self.follow_up_s)
+                self.broadcast({"type": "voice", "data": {"heard": text, "command": "hallo", "reply": reply,
+                                                          "lang": lang}})
+                return
             else:
                 queued = self.queue is not None and not self.queue.empty()
                 if not queued:                           # the visitor is not already talking on
@@ -478,6 +525,9 @@ def _make_router():
                 return False, str(exc)
 
         def gesture(self, key):
+            from app.services import greet_service
+            if key in greet_service.HANDSHAKE_KEYS and not greet_service.handshake_allowed():
+                return False, "switched off by the lab team - but I'm happy to wave to you"
             try:
                 code, data = robot_hub.post_json(f"{robot_hub.TELEOP}/api/teleop/voice/gesture", {"gesture": key}, timeout=4)
             except Exception as exc:
@@ -592,6 +642,27 @@ def start(loop) -> VoiceListener | None:
 
     def dispatch(command: str, lang: str):
         de = lang == "de"
+        from app.services import study_service
+        mode = study_service.llm_mode()
+        if mode == "blocked":                       # study session outside the question time: G1 stays silent
+            return "", 0.0
+        if mode == "questions":                     # only questions about the machine - no tasks, walks, dances
+            fut = asyncio.run_coroutine_threadsafe(
+                interaction_service.ask(question=command, speak=True, session_id=session["id"], language=lang,
+                                        source="mic"), loop)
+            res = fut.result(timeout=90)
+            res = res if isinstance(res, dict) else res.__dict__
+            session["id"] = res.get("session_id", session["id"])
+            ends = res.get("speech_ends_in_ms")
+            return res.get("answer", ""), (ends / 1000.0 if isinstance(ends, int) else 0.0)
+        from app.services import greet_service
+        if greet_service.is_greeting(command):      # "Hallo G1": open hand towards the person (or wave) + hello
+            reply, secs = greet_service.greet(lang)
+            if _listener is not None:
+                _listener.remember_reply(reply)
+                _listener.mute_for(secs + 0.3)
+                _listener.state["last_skill"] = "greet"
+            return reply, secs
         out = task_runner.handle(command, lang)
         if out.get("handled"):
             say(out["reply"], lang)
@@ -654,6 +725,16 @@ def start(loop) -> VoiceListener | None:
                 pass
 
     _listener = VoiceListener(transcribe, dispatch, say, broadcast)
+
+    def _study_silent():
+        from app.services import study_service
+        return study_service.llm_mode() == "blocked"
+    _listener.silent = _study_silent
+
+    def _study_lang():
+        from app.services import study_service
+        return study_service.session_lang() if study_service.llm_mode() == "questions" else None
+    _listener.study_lang = _study_lang
     try:
         from app.services import settings_service
         _listener.forced_lang = settings_service.forced_robot_lang

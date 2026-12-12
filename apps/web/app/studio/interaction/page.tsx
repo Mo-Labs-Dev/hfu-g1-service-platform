@@ -13,8 +13,9 @@ import { apiBase, getJson, postJson, sendJson } from "@/lib/g1api";
 import { usePin } from "@/components/studio/usePin";
 import TalkCardsPanel from "@/components/studio/TalkCardsPanel";
 import InsightsPanel from "@/components/studio/InsightsPanel";
+import LabVisitPanel from "@/components/studio/LabVisitPanel";
 
-type Source = "app" | "mic" | "studio" | "operator";
+type Source = "app" | "mic" | "studio" | "operator" | "visitor";
 type Turn = {
   id: number;
   t: string;
@@ -31,8 +32,13 @@ type Settings = {
   speak_answers: boolean;
   reply_length: "short" | "normal" | "long";
   note: string;
+  online?: boolean;
+  online_model?: string;
+  greet_hands?: boolean;
+  handshake?: boolean;
 };
 type Status = {
+  online?: { key: boolean; ready: boolean; models: string[] };
   settings: Settings;
   stats: { today: number; by_source: Record<Source, number>; avg_answer_s: number | null; german: number };
   sessions: number;
@@ -54,6 +60,7 @@ const SOURCE_STYLE: Record<Source, { label: string; cls: string }> = {
   mic: { label: "G1 microphone", cls: "bg-[#eaf7f2] text-[#00866a]" },
   studio: { label: "Studio test", cls: "bg-[#f3eefb] text-[#6b46a8]" },
   operator: { label: "Operator", cls: "bg-[#fff4e0] text-[#9a5b00]" },
+  visitor: { label: "Visitor phone", cls: "bg-[#e3f5ef] text-[#00745a]" },
 };
 
 const QUICK = {
@@ -83,7 +90,7 @@ export default function InteractionPage() {
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [filter, setFilter] = useState<Source | "all">("all");
-  const [tab, setTab] = useState<"live" | "cards" | "insights">("live");
+  const [tab, setTab] = useState<"live" | "cards" | "insights" | "visitors">("live");
   const [note, setNote] = useState<string | null>(null);
   const [sayText, setSayText] = useState("");
   const [sayLang, setSayLang] = useState<"en" | "de">("en");
@@ -236,7 +243,7 @@ export default function InteractionPage() {
             Every conversation with G1 – from the app and from G1&apos;s own microphone – live in one place
           </p>
           <div className="ml-auto flex overflow-hidden rounded border border-[#c6ccd1] text-[13px] font-bold">
-            {([["live", "Live & controls"], ["cards", "Speaking cards"], ["insights", "Questions & knowledge"]] as const).map(([k, label]) => (
+            {([["live", "Live & controls"], ["cards", "Speaking cards"], ["insights", "Questions & knowledge"], ["visitors", "Visitor page (QR)"]] as const).map(([k, label]) => (
               <button key={k} onClick={() => setTab(k)}
                 className={`px-4 py-2 ${tab === k ? "bg-[#009b77] text-white" : "bg-white text-[#36414b]"}`}>
                 {label}
@@ -262,6 +269,12 @@ export default function InteractionPage() {
           >
             {message.text}
           </div>
+        </div>
+      )}
+
+      {tab === "visitors" && (
+        <div className="mx-auto max-w-[1400px] px-6 py-6 md:px-10">
+          <LabVisitPanel ensurePin={ensurePin} forgetPin={forgetPin} flash={flash} />
         </div>
       )}
 
@@ -305,6 +318,14 @@ export default function InteractionPage() {
                 on={!!s?.speak_answers} disabled={!s || busy !== null} onChange={(x) => saveSettings({ speak_answers: x })} />
               <Switch label="Arm gestures" hint="Arms move while G1 talks (remote in hand!)"
                 on={!!status?.gestures} disabled={!status || busy !== null} onChange={setGestures} />
+              <Switch label="Greet with the hands" hint="“Hallo G1” → open hand towards the person (or a wave) + hello"
+                on={!!s?.greet_hands} disabled={!s || busy !== null} onChange={(x) => saveSettings({ greet_hands: x })} />
+              <Switch label="Handshake allowed" hint="Real handshake / high five only when a visitor asks – off = G1 waves instead"
+                on={!!s?.handshake} disabled={!s || busy !== null} onChange={(x) => saveSettings({ handshake: x })} />
+              <Switch label={`Online AI${s?.online_model ? ` (${s.online_model})` : ""}`}
+                hint={status?.online?.key ? "Answers from OpenAI over the internet – the local model takes over if it fails"
+                  : "No OpenAI key on the Thor – local model only"}
+                on={!!s?.online} disabled={!s || busy !== null || !status?.online?.key} onChange={(x) => saveSettings({ online: x })} />
             </div>
 
             <div className="mt-4">

@@ -38,6 +38,7 @@ from app.api.visitor_safety import router as visitor_safety_router
 from app.api.visitor_welcome import router as visitor_welcome_router
 from app.api.study import router as study_router, page_router as study_page_router
 from app.api.vr import router as vr_router
+from app.api.lab_visit import router as lab_visit_router, page_router as lab_page_router
 from app.api.visitor_guidance import (
     router as visitor_guidance_router,
     guidance_service,
@@ -233,6 +234,8 @@ app.include_router(settings_admin_router)
 app.include_router(study_router)
 app.include_router(study_page_router)   # /visit - audience page (visitors' phones)
 app.include_router(vr_router)
+app.include_router(lab_visit_router)
+app.include_router(lab_page_router)   # /lab - permanent visitor page
 
 
 @app.get("/api/health")

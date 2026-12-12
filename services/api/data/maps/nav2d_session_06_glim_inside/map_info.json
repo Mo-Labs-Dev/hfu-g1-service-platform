@@ -1,0 +1,51 @@
+{
+  "source_pcd": "/ros2_ws/maps/hfu_lab_full/session_06/hfu_lab_glim_lev.pcd",
+  "method": "GLIM trajectory + per-scan floor leveling + ray tracing",
+  "resolution": 0.05,
+  "obstacle_band_m": [
+    0.15,
+    1.6
+  ],
+  "leveling_rotation": [
+    [
+      1.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.0,
+      1.0,
+      0.0
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "leveling_translation": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "note": "map frame = frame of source_pcd (already leveled, floor z=0)",
+  "origin": [
+    -13.226922999999998,
+    -14.365488,
+    0.0
+  ],
+  "size_m": [
+    42.65,
+    50.6
+  ],
+  "occupied_cells": 27177,
+  "free_cells": 104356,
+  "min_hits": 2,
+  "occ_ratio": 0.3,
+  "every": 2,
+  "inside_only": {
+    "from": "/ros2_ws/maps/hfu_lab_full/nav2d_session_06_glim_grid",
+    "close_m": 0.6,
+    "cells_set_unknown": 211378
+  }
+}

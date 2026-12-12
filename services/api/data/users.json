@@ -1,0 +1,30 @@
+{
+ "users": [
+  {
+   "id": "f6f72da5ebac",
+   "email": "msdshafi033@gmail.com",
+   "name": "mohamed",
+   "role": "admin",
+   "active": true,
+   "pw": "scrypt$2adf3a24ee1f00d468a981c2444da9c7$27a9486520932d173c37f60372db7dd3f4d9ae818fff0e57065cc6dc58b0c857",
+   "created": "2026-12-02 12:52",
+   "last_login": "2026-12-12 13:21"
+  },
+  {
+   "id": "2171b986af9f",
+   "email": "test@gmail.com",
+   "name": "test",
+   "role": "admin",
+   "active": true,
+   "pw": "scrypt$2627fe77e1d4bbd0b815a4e91a01ce4f$84dd370d8a628c7ec8adfe67648a68a604f9d2be1395c2d7d949511f0392377f",
+   "created": "2026-12-02 12:59",
+   "last_login": "2026-12-02 12:59"
+  }
+ ],
+ "sessions": {
+  "30f9e72b9e132f36ab09e8724b3f8ceb7d7c476e8eda66dab606b8a0f06b5d79": {
+   "uid": "f6f72da5ebac",
+   "exp": 1797121268.782516
+  }
+ }
+}

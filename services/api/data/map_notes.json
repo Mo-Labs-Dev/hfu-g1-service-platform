@@ -1,0 +1,26 @@
+{
+ "nav2d_session_06": {
+  "title": "session 04",
+  "note": "",
+  "recommended": false,
+  "updated": "2026-12-08 18:06:38"
+ },
+ "nav2d_session_06_glim": {
+  "title": "session 03",
+  "note": "",
+  "recommended": false,
+  "updated": "2026-12-08 18:06:48"
+ },
+ "nav2d_session_06_glim_flat": {
+  "title": "session 02",
+  "note": "",
+  "recommended": false,
+  "updated": "2026-12-08 18:06:55"
+ },
+ "nav2d_session_90_test": {
+  "title": "session 1 test",
+  "note": "please dont use this",
+  "recommended": false,
+  "updated": "2026-12-08 18:07:20"
+ }
+}

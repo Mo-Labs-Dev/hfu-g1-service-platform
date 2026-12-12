@@ -1,6 +1,8 @@
 """Studio -> Interaction page: watch and steer every conversation with G1 (app, G1 microphone, Studio)."""
 from __future__ import annotations
 
+import os
+
 from typing import Literal
 
 import httpx
@@ -31,6 +33,10 @@ class SettingsBody(BaseModel):
     speak_answers: bool | None = None
     reply_length: Literal["short", "normal", "long"] | None = None
     note: str | None = Field(default=None, max_length=ic.NOTE_MAX)
+    online: bool | None = None
+    online_model: str | None = None
+    greet_hands: bool | None = None
+    handshake: bool | None = None
 
 
 class SayBody(BaseModel):
@@ -69,6 +75,8 @@ async def status():
         "voice": voice,
         "gestures": talk_gestures.enabled(),
         "llm": llm,
+        "online": {"key": bool(os.environ.get("OPENAI_API_KEY", "").strip()), "ready": ic.online_ready(),
+                   "models": list(ic.ONLINE_MODELS)},
     }
 
 

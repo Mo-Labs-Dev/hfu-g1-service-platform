@@ -1,0 +1,8 @@
+{
+  "studio_lang": "en",
+  "robot_lang": "en",
+  "mic_enabled": false,
+  "space_enabled": false,
+  "space_standing_m": 2.0,
+  "space_moving_m": 1.0
+}
